@@ -201,6 +201,8 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case sourceSwitchMsg:
 		return a.switchSource()
+	case sourceSelectMsg:
+		return a.showSource(msg.pane)
 	case shelfAddDirRequest:
 		prefs := a.preferences()
 		dir := strings.TrimSpace(msg.dir)
@@ -299,8 +301,13 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case readerLeftMsg:
-		// The reader's session is over. A book opened from the shelf or the
-		// OPDS browser returns to the shelf, which refreshes saved progress.
+		// A book opened from OPDS returns to the catalog, so browsing carries
+		// on where it left off. A book opened from the shelf returns to the
+		// shelf, which refreshes saved progress.
+		if a.readerOrigin == screenOPDS && a.opds != nil {
+			a.screen = screenOPDS
+			return a, update(&a.opds, msg)
+		}
 		if a.readerOrigin == screenShelf || a.readerOrigin == screenOPDS {
 			a.screen = screenShelf
 			var cmd tea.Cmd
@@ -615,41 +622,70 @@ func (a *App) View() tea.View {
 // PocketBook Cloud, the library to OPDS, and OPDS back to the shelf.
 type sourceSwitchMsg struct{}
 
-// switchSource moves between the local shelf, the Cloud library, the OPDS
-// browser, and the login screen shown when Cloud has no stored session.
+// switchSource cycles the tabs: Local -> Cloud (or sign-in) -> OPDS -> Local.
 func (a *App) switchSource() (tea.Model, tea.Cmd) {
 	switch a.screen {
 	case screenShelf:
+		return a.showSource(paneCloud)
+	case screenLogin:
+		return a.showSource(paneOPDS)
+	case screenLibrary:
+		return a.showSource(paneOPDS)
+	case screenOPDS:
+		return a.showSource(paneLocal)
+	}
+	return a, nil
+}
+
+// showSource shows one source pane directly. Selecting the pane already shown
+// does nothing. Cloud shows the login screen when no stored session exists.
+func (a *App) showSource(target sourcePane) (tea.Model, tea.Cmd) {
+	switch target {
+	case paneLocal:
+		if a.screen == screenShelf {
+			return a, nil
+		}
+		a.screen = screenShelf
+		if _, ok := a.shelf.(shelfModel); !ok {
+			return a, a.ensureShelf()
+		}
+		if s, ok := a.shelf.(shelfModel); ok {
+			// Rescan on return: an OPDS download lands in a library folder.
+			s.loading = true
+			s.err = nil
+			s.setStatus("", false)
+			a.shelf = s
+			return a, s.loadCmd()
+		}
+		return a, nil
+	case paneCloud:
 		if a.cfg != nil && a.cfg.IsLoggedIn() {
+			if a.screen == screenLibrary {
+				return a, nil
+			}
 			if a.library == nil {
 				a.library = a.sized(newLibraryModel(a.client, a.cfg))
 			}
 			a.screen = screenLibrary
 			return a, a.library.Init()
 		}
+		if a.screen == screenLogin {
+			return a, nil
+		}
 		if a.login == nil {
 			a.login = a.sized(newLoginModel(a.client, a.cfg))
 		}
 		a.screen = screenLogin
 		return a, a.login.Init()
-	case screenLibrary:
+	case paneOPDS:
+		if a.screen == screenOPDS {
+			return a, nil
+		}
 		if a.opds == nil {
 			a.opds = a.sized(newOPDSModel(opds.NewClient(2*time.Minute), a.preferences(), a.opdsDownloadDir()))
 		}
 		a.screen = screenOPDS
 		return a, a.opds.Init()
-	case screenOPDS:
-		a.screen = screenShelf
-		if _, ok := a.shelf.(shelfModel); !ok {
-			return a, a.ensureShelf()
-		}
-		return a, nil
-	case screenLogin:
-		a.screen = screenShelf
-		if _, ok := a.shelf.(shelfModel); !ok {
-			return a, a.ensureShelf()
-		}
-		return a, nil
 	}
 	return a, nil
 }

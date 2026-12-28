@@ -60,6 +60,7 @@ const opdsSubAtom = `<?xml version="1.0" encoding="UTF-8"?>
     <author><name>Sub Author</name></author>
     <summary>Sub summary</summary>
     <updated>2026-01-06T00:00:00Z</updated>
+    <link rel="related" href="/feeds/author.opds" type="application/atom+xml;profile=opds-catalog"/>
     <link rel="http://opds-spec.org/acquisition" href="/books/sub.epub" type="application/epub+zip"/>
   </entry>
 </feed>`
@@ -210,6 +211,40 @@ func TestOPDSCatalogFeedSubfeedAndDownload(t *testing.T) {
 	m = send(m, tea.WindowSizeMsg{Width: 80, Height: 24}).(opdsModel)
 	m = send(m, runeKey("a")).(opdsModel)
 	assertFits(t, m.render(), 80, 24)
+}
+
+func TestOPDSEntryWithRelatedNavigationLinksDownloadsOnEnter(t *testing.T) {
+	isolateHome(t)
+	epubSub := opdsTestEPUB(t, "Related link book.")
+	srv := newOPDSTestServer(t, opdsTestEPUB(t, "Other book."), epubSub)
+	if err := config.SaveCatalogs([]config.Catalog{{Name: "Test Catalog", URL: srv.URL + "/root"}}); err != nil {
+		t.Fatalf("SaveCatalogs: %v", err)
+	}
+	downloadDir := t.TempDir()
+	m := newOPDSModel(&opds.Client{HTTP: srv.Client()}, config.DefaultPreferences(), downloadDir)
+	m = send(m, tea.WindowSizeMsg{Width: 80, Height: 24}).(opdsModel)
+	next, cmd := m.Update(enterKey) // enter catalog
+	m = next.(opdsModel)
+	m = runCmd(m, cmd).(opdsModel)
+	next, cmd = m.Update(enterKey) // enter Sub Catalog subfeed
+	m = next.(opdsModel)
+	m = runCmd(m, cmd).(opdsModel)
+	assertContains(t, m.render(), "↓ Sub Book")
+	next, cmd = m.Update(enterKey)
+	m = next.(opdsModel)
+	if cmd == nil {
+		t.Fatal("Sub Book enter returned no command")
+	}
+	msg, ok := cmd().(OpenBookMsg)
+	if !ok || msg.Err != nil {
+		t.Fatalf("Sub Book enter = %+v, want a downloaded OpenBookMsg", msg)
+	}
+	if msg.Content == nil || msg.Content.TotalLines() == 0 {
+		t.Fatal("downloaded book has no readable content")
+	}
+	if want := filepath.Join(downloadDir, "sub.epub"); msg.BookPath != want {
+		t.Fatalf("book path = %q, want %q", msg.BookPath, want)
+	}
 }
 
 func TestOPDSErrorReloadAndBack(t *testing.T) {
@@ -481,7 +516,7 @@ func TestOPDSAppIntegrationDownloadAndOpen(t *testing.T) {
 	assertContains(t, app.render(), "App OPDS text.")
 	assertFits(t, app.render(), 80, 24)
 
-	// Leaving the reader returns to the shelf.
+	// Leaving the reader returns to the OPDS catalog, where the download began.
 	next, leaveCmd := app.Update(runeKey("q"))
 	app = next.(*App)
 	if leaveCmd == nil {
@@ -493,14 +528,26 @@ func TestOPDSAppIntegrationDownloadAndOpen(t *testing.T) {
 	}
 	next, _ = app.Update(left)
 	app = next.(*App)
-	if app.screen != screenShelf {
-		t.Fatalf("screen = %v after leaving OPDS book, want shelf", app.screen)
+	if app.screen != screenOPDS {
+		t.Fatalf("screen = %v after leaving OPDS book, want OPDS", app.screen)
 	}
 
-	// The downloaded file is in the shelf directory and appears on rescan.
+	// Switching to the shelf rescans it, so the download appears there.
+	next, cmd = app.Update(runeKey("1"))
+	app = next.(*App)
+	if cmd == nil {
+		t.Fatal("opds key 1 returned no command")
+	}
+	next, loadCmd := app.Update(cmd())
+	app = next.(*App)
+	if app.screen != screenShelf {
+		t.Fatalf("screen = %v after switching from OPDS to shelf, want shelf", app.screen)
+	}
+	if loadCmd != nil {
+		next, _ = app.Update(loadCmd())
+		app = next.(*App)
+	}
 	sm := app.shelf.(shelfModel)
-	app.Update(sm.loadCmd()())
-	sm = app.shelf.(shelfModel)
 	if len(sm.entries) != 1 || filepath.Base(sm.entries[0].Path) != "one.epub" {
 		t.Fatalf("shelf entries after OPDS download = %+v", sm.entries)
 	}

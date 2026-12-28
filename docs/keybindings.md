@@ -9,6 +9,18 @@ arrow keys.
 The reader navigation keys are configurable. Open Settings with `S` and edit
 **Next page**, **Previous page**, **Line down**, and **Line up**.
 
+## Source tabs
+
+The shelf, PocketBook Cloud library, OPDS screen and sign-in screen show the
+source tabs at the top. The active tab is bracketed.
+
+| Key | Action |
+|-----|--------|
+| `1` | Go to the local shelf |
+| `2` | Go to the PocketBook Cloud library, or sign in |
+| `3` | Go to OPDS catalogs |
+| `tab` | Go to the next source |
+
 ## Local shelf and library
 
 | Key | Action |

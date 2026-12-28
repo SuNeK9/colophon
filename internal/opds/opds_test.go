@@ -133,6 +133,35 @@ func newTestServer(t *testing.T) *httptest.Server {
 	}))
 }
 
+func TestSubfeedLinkIgnoresRelatedFeeds(t *testing.T) {
+	entry := Entry{Links: []Link{
+		{Rel: "related", Type: "application/atom+xml;profile=opds-catalog", Href: "https://example.test/author.opds"},
+		{Rel: "alternate", Type: "application/atom+xml", Href: "https://example.test/alt.opds"},
+		{Rel: "http://opds-spec.org/acquisition", Type: "application/epub+zip", Href: "https://example.test/book.epub"},
+	}}
+	if link, ok := entry.SubfeedLink(); ok {
+		t.Fatalf("SubfeedLink = %+v, want no subfeed for related/alternate links", link)
+	}
+	dl, ok := entry.DownloadLink()
+	if !ok || dl.Href != "https://example.test/book.epub" {
+		t.Fatalf("DownloadLink = %+v ok=%v, want the EPUB acquisition", dl, ok)
+	}
+
+	nav := Entry{Links: []Link{
+		{Rel: "subsection", Type: "application/atom+xml;profile=opds-catalog", Href: "https://example.test/series.opds"},
+	}}
+	if link, ok := nav.SubfeedLink(); !ok || link.Href != "https://example.test/series.opds" {
+		t.Fatalf("SubfeedLink = %+v ok=%v, want the subsection feed", link, ok)
+	}
+
+	plain := Entry{Links: []Link{
+		{Type: "application/atom+xml;profile=opds-catalog", Href: "https://example.test/nav.opds"},
+	}}
+	if link, ok := plain.SubfeedLink(); !ok || link.Href != "https://example.test/nav.opds" {
+		t.Fatalf("SubfeedLink = %+v ok=%v, want an unlabelled Atom feed", link, ok)
+	}
+}
+
 func TestFetchAtom(t *testing.T) {
 	srv := newTestServer(t)
 	defer srv.Close()

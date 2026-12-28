@@ -186,7 +186,7 @@ func TestShelfEmptyStateNamesDirsAndActions(t *testing.T) {
 	view := m.render()
 	assertContains(t, view, dir)
 	assertContains(t, view, "Press a to add a folder")
-	assertContains(t, view, "tab for PocketBook Cloud/OPDS")
+	assertContains(t, view, "1-3 to switch sources")
 	assertContains(t, view, "colophon book.epub")
 	assertFits(t, view, 240, 24)
 	assertContains(t, view, "tab sources")
@@ -489,7 +489,7 @@ func TestAppStartsOnShelfAndCyclesSources(t *testing.T) {
 	assertContains(t, app.render(), "Alpha")
 	assertFits(t, app.render(), 80, 24)
 
-	// Logged out: shelf -> login -> shelf.
+	// Logged out: shelf -> login -> OPDS -> shelf.
 	next, cmd := app.Update(tabKey)
 	app = next.(*App)
 	if cmd == nil {
@@ -499,14 +499,24 @@ func TestAppStartsOnShelfAndCyclesSources(t *testing.T) {
 	if app.screen != screenLogin {
 		t.Fatalf("screen = %v after shelf tab while logged out, want login", app.screen)
 	}
+	assertContains(t, app.render(), "[PocketBook Cloud]")
 	next, cmd = app.Update(tabKey)
 	app = next.(*App)
 	if cmd == nil {
 		t.Fatal("login tab returned no command")
 	}
 	_, _ = app.Update(cmd())
+	if app.screen != screenOPDS {
+		t.Fatalf("screen = %v after login tab, want opds", app.screen)
+	}
+	next, cmd = app.Update(tabKey)
+	app = next.(*App)
+	if cmd == nil {
+		t.Fatal("opds tab returned no command")
+	}
+	_, _ = app.Update(cmd())
 	if app.screen != screenShelf {
-		t.Fatalf("screen = %v after login tab, want shelf", app.screen)
+		t.Fatalf("screen = %v after opds tab, want shelf", app.screen)
 	}
 
 	// A stored login still starts on the shelf, then cycles shelf -> library ->

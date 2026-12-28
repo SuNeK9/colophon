@@ -317,6 +317,15 @@ func (m shelfModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "tab":
 		return m, func() tea.Msg { return sourceSwitchMsg{} }
 
+	case "1":
+		return m, func() tea.Msg { return sourceSelectMsg{pane: paneLocal} }
+
+	case "2":
+		return m, func() tea.Msg { return sourceSelectMsg{pane: paneCloud} }
+
+	case "3":
+		return m, func() tea.Msg { return sourceSelectMsg{pane: paneOPDS} }
+
 	case "j", "down":
 		m.cursorDown()
 
@@ -504,7 +513,7 @@ func (m shelfModel) render() string {
 	}
 	w, h := termSize(m.width, m.height)
 	header := []string{
-		titleRow(w, "Local Shelf", m.countLabel()),
+		sourceTabRow(w, paneLocal, m.countLabel(), true),
 		m.filterRow(w),
 	}
 	footer := []string{
@@ -598,8 +607,8 @@ func (m shelfModel) bodyRows(width int) []string {
 			}
 		}
 		rows = append(rows, "",
-			mutedStyle.Render(truncate(indent+"Press a to add a folder, tab for PocketBook Cloud/OPDS,", width)),
-			mutedStyle.Render(truncate(indent+"or run `colophon book.epub`.", width)),
+			mutedStyle.Render(truncate(indent+"Press a to add a folder, or 1-3 to switch sources.", width)),
+			mutedStyle.Render(truncate(indent+"Run `colophon book.epub` to open a file.", width)),
 		)
 		return rows
 

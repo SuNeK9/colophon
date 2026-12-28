@@ -401,7 +401,7 @@ func (m loginModel) render() string {
 	}
 	w, h := termSize(m.width, m.height)
 
-	header := []string{titleRow(w, "PocketBook Cloud", "Sign in")}
+	header := []string{sourceTabRow(w, paneCloud, "Sign in", false)}
 	body, hints := m.stateBody(w, h, len(header))
 	footer := []string{"", hintLine(w, hints...)}
 	return frame(w, h, header, body, footer)

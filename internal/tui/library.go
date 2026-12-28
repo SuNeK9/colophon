@@ -177,6 +177,15 @@ func (m libraryModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "tab":
 		return m, func() tea.Msg { return sourceSwitchMsg{} }
 
+	case "1":
+		return m, func() tea.Msg { return sourceSelectMsg{pane: paneLocal} }
+
+	case "2":
+		return m, func() tea.Msg { return sourceSelectMsg{pane: paneCloud} }
+
+	case "3":
+		return m, func() tea.Msg { return sourceSelectMsg{pane: paneOPDS} }
+
 	case "R":
 		m.loading = true
 		m.setStatus("", false)
@@ -438,7 +447,7 @@ func (m libraryModel) render() string {
 	w, h := termSize(m.width, m.height)
 
 	header := []string{
-		titleRow(w, "PocketBook Cloud", m.countLabel()),
+		sourceTabRow(w, paneCloud, m.countLabel(), true),
 		m.filterRow(w),
 	}
 	footer := []string{

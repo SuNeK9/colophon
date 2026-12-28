@@ -18,8 +18,9 @@ import (
 const (
 	// opdsRowHeight is the number of rows one catalog or entry takes.
 	opdsRowHeight = 2
-	// opdsChromeRows is the title row plus the blank, status and hint rows.
-	opdsChromeRows = 4
+	// opdsChromeRows is the tab row, the feed title row, and the blank, status
+	// and hint rows.
+	opdsChromeRows = 5
 	// opdsMaxDownloadBytes bounds one acquisition download (300 MiB).
 	opdsMaxDownloadBytes = 300 << 20
 )
@@ -200,6 +201,15 @@ func (m opdsModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "tab":
 		return m, func() tea.Msg { return sourceSwitchMsg{} }
 
+	case "1":
+		return m, func() tea.Msg { return sourceSelectMsg{pane: paneLocal} }
+
+	case "2":
+		return m, func() tea.Msg { return sourceSelectMsg{pane: paneCloud} }
+
+	case "3":
+		return m, func() tea.Msg { return sourceSelectMsg{pane: paneOPDS} }
+
 	case "j", "down":
 		m.cursorDown()
 
@@ -262,15 +272,15 @@ func (m opdsModel) handleEnter() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	entry := top.feed.Entries[m.cursor]
+	if link, ok := entry.DownloadLink(); ok {
+		m.setStatus("Downloading…", false)
+		return m, opdsDownloadCmd(m.client, m.downloadDir, link)
+	}
 	if link, ok := entry.SubfeedLink(); ok {
 		top.cursor, top.scroll = m.cursor, m.scroll
 		m.cursor, m.scroll = 0, 0
 		m.stack = append(m.stack, opdsFrame{url: link.Href, title: displayTitle(entry.Title)})
 		return m.beginFetch(link.Href)
-	}
-	if link, ok := entry.DownloadLink(); ok {
-		m.setStatus("Downloading…", false)
-		return m, opdsDownloadCmd(m.client, m.downloadDir, link)
 	}
 	m.setStatus("This entry has no download or subfeed link.", false)
 	return m, nil
@@ -423,7 +433,10 @@ func (m opdsModel) render() string {
 		return tooSmallView(m.width, m.height)
 	}
 	w, h := termSize(m.width, m.height)
-	header := []string{titleRow(w, m.headerTitle(), m.countLabel())}
+	header := []string{
+		sourceTabRow(w, paneOPDS, m.countLabel(), true),
+		boldStyle.Render(truncate(m.headerTitle(), w)),
+	}
 	footer := []string{
 		"",
 		statusRow(w, m.statusMsg, m.statusIsError),
@@ -571,10 +584,10 @@ func (m opdsModel) entryRows(width int, feed *opds.Feed) []string {
 	for i := start; i < end; i++ {
 		entry := feed.Entries[i]
 		icon := "  "
-		if _, ok := entry.SubfeedLink(); ok {
-			icon = "› "
-		} else if _, ok := entry.DownloadLink(); ok {
+		if _, ok := entry.DownloadLink(); ok {
 			icon = "↓ "
+		} else if _, ok := entry.SubfeedLink(); ok {
+			icon = "› "
 		}
 		title := truncate(cleanBookText(displayTitle(entry.Title)), max(width-4, 1))
 		meta := truncate(joinNonEmpty(" · ", entry.Author, entry.Summary), max(width-4, 1))

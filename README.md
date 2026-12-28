@@ -83,8 +83,9 @@ cat notes.md | colophon -   # read from standard input
 ```
 
 At first start colophon shows your local shelf. Press `a` to add a folder of
-books. Press `tab` to switch between the local shelf, PocketBook Cloud and
-OPDS catalogs.
+books. The tabs at the top of every source screen switch between sources:
+`1` local shelf, `2` PocketBook Cloud and `3` OPDS catalogs. The active tab is
+bracketed. `tab` also cycles the tabs.
 
 The reader keeps your position in `~/.config/colophon/positions/`. Your
 bookmarks, highlights and notes live in `~/.local/share/colophon/memory/`.
@@ -142,8 +143,8 @@ colophon export --format md --book <book-id>
 
 Sync:
 
-- **PocketBook Cloud** is built in. Sign in from the cloud source (`tab`
-  from the shelf). The app renews its session in the background and syncs
+- **PocketBook Cloud** is built in. Sign in from the cloud tab (`2` from the
+  shelf, or `tab`). The app renews its session in the background and syncs
   reading positions.
 - **KOReader** progress sync uses the public `kosync` protocol:
 
@@ -164,9 +165,10 @@ colophon catalogs add "Standard Ebooks" https://standardebooks.org/opds
 colophon catalogs remove https://standardebooks.org/opds
 ```
 
-Project Gutenberg is configured out of the box. The OPDS browser (`tab` from
-the shelf) walks subfeeds, downloads EPUBs into your first library folder and
-opens them directly.
+Project Gutenberg is configured out of the box. The OPDS browser (`3` from the
+shelf, or `tab`) walks subfeeds, downloads EPUBs into your first library folder
+and opens them directly. Pressing `enter` on a book downloads it, even when the
+feed also links to author or subject pages.
 
 ## Omarchy and Linux desktops
 

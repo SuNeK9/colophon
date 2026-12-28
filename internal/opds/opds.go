@@ -320,14 +320,23 @@ func (e Entry) DownloadLink() (Link, bool) {
 }
 
 // SubfeedLink returns the link to a nested catalog feed, if the entry has one.
+// Only navigation links count as subfeeds. Related and alternate links that
+// happen to be Atom feeds (author and subject pages, for example) stay out of
+// the way, so opening a book entry downloads the book.
 func (e Entry) SubfeedLink() (Link, bool) {
 	for _, l := range e.Links {
 		rel := strings.ToLower(l.Rel)
 		if strings.Contains(rel, "acquisition") {
 			continue
 		}
+		if strings.Contains(rel, "subsection") {
+			return l, true
+		}
+		if rel != "" {
+			continue
+		}
 		typ := strings.ToLower(l.Type)
-		if strings.Contains(typ, "atom+xml") || strings.Contains(typ, "opds+json") || strings.Contains(rel, "subsection") {
+		if strings.Contains(typ, "atom+xml") || strings.Contains(typ, "opds+json") {
 			return l, true
 		}
 	}
