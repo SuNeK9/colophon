@@ -145,16 +145,53 @@ func (m *readerModel) setStatus(text string, isErr bool) { m.statusMsg, m.status
 func (m *readerModel) setBookContext(author, path string) {
 	m.author, m.bookPath = author, path
 }
-func (m readerModel) contentWidth() int {
-	w, _ := termSize(m.width, m.height)
-	margin := min(m.prefs.HorizontalMargin, max((w-16)/2, 0))
-	available := max(w-2*margin, 1)
-	width := m.prefs.ReadingWidth
-	if width == 0 {
-		width = 72
+
+const columnGutterWidth = 5
+
+// readingColumnWidth returns the configured column width. Zero means 72.
+func (m readerModel) readingColumnWidth() int {
+	if m.prefs.ReadingWidth > 0 {
+		return m.prefs.ReadingWidth
 	}
-	return min(width, available)
+	return 72
 }
+
+// overlayPhotos reports whether the reader draws photos over the text.
+// Overlaid photos anchor to one column, so those books stay single-column.
+func (m readerModel) overlayPhotos() bool {
+	if m.prefs.ImageMode != "color" && m.prefs.ImageMode != "grayscale" {
+		return false
+	}
+	if m.content == nil {
+		return false
+	}
+	for i := range m.content.Chapters {
+		if len(m.content.Chapters[i].Images) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// layoutColumns returns the visible column count, one column width, the whole
+// content width and the left margin. Two reading-width columns appear when the
+// terminal has room for both plus the gutter.
+func (m readerModel) layoutColumns() (cols, column, content, margin int) {
+	w, _ := termSize(m.width, m.height)
+	left := min(m.prefs.HorizontalMargin, max((w-16)/2, 0))
+	available := max(w-2*left, 1)
+	width := m.readingColumnWidth()
+	if !m.overlayPhotos() && available >= 2*width+columnGutterWidth {
+		content = 2*width + columnGutterWidth
+		return 2, width, content, max((w-content)/2, 0)
+	}
+	column = min(width, available)
+	return 1, column, column, max((w-column)/2, 0)
+}
+
+func (m readerModel) contentWidth() int { _, _, content, _ := m.layoutColumns(); return content }
+func (m readerModel) columnWidth() int  { _, column, _, _ := m.layoutColumns(); return column }
+func (m readerModel) columns() int      { cols, _, _, _ := m.layoutColumns(); return cols }
 func (m *readerModel) setImageSupport(protocol tea.ImageProtocol, cellW, cellH int) {
 	cw, ch := cellSize(cellW, cellH)
 	if m.protocol == protocol && m.cellW == cw && m.cellH == ch {
@@ -165,7 +202,7 @@ func (m *readerModel) setImageSupport(protocol tea.ImageProtocol, cellW, cellH i
 }
 
 func (m *readerModel) ensureLayout() {
-	w := m.contentWidth()
+	w := m.columnWidth()
 	cellW, cellH := cellSize(m.cellW, m.cellH)
 	pageRows := 0
 	if m.pageMode && m.prefs.ChapterPageBreak {
@@ -242,7 +279,8 @@ func (m *readerModel) verticalPadding() int {
 }
 func (m *readerModel) pageSize() int { return max(m.bodyRows()-2*m.verticalPadding(), 1) }
 func (m *readerModel) textCapacity() int {
-	return max(m.pageSize()-len(m.promptRows(m.contentWidth(), m.pageSize())), 1)
+	rows := max(m.pageSize()-len(m.promptRows(m.contentWidth(), m.pageSize())), 1)
+	return rows * m.columns()
 }
 func (m *readerModel) pageDown() {
 	i, n := m.rowIndex(), m.textCapacity()
@@ -648,50 +686,31 @@ func (m readerModel) renderBase() string {
 		return frame(w, h, []string{titleRow(w, "PocketBook Reader", "")}, []string{errorStyle.Render("Book has no readable content")}, []string{hintLine(w, keyHint{"q", "back"})})
 	}
 	m.ensureLayout()
-	column := m.contentWidth()
-	margin := max((w-column)/2, 0)
+	cols, column, totalWidth, margin := m.layoutColumns()
 	rows := m.pageSize()
-	body := m.promptRows(column, rows)
+	prompts := m.promptRows(totalWidth, rows)
+	if len(prompts) > rows {
+		prompts = prompts[:rows]
+	}
+	contentRows := rows - len(prompts)
+	body := make([]string, 0, rows)
+	body = append(body, prompts...)
 	start := m.rowIndex()
-	for i := start; i < len(m.layout.rows) && len(body) < rows; i++ {
-		r := m.layout.rows[i]
-		style := readText
-		text := r.text
-		indent := ""
-		switch {
-		case r.title:
-			style = readChapter.Align(lipgloss.Center)
-			if r.line == 1 {
-				style = readDim.Align(lipgloss.Center)
+	gutter := readDim.Render("  │  ")
+	for offset := 0; offset < contentRows; offset++ {
+		cells := make([]string, cols)
+		for c := range cols {
+			index := start + c*contentRows + offset
+			if index < len(m.layout.rows) {
+				cells[c] = m.renderRow(index, column)
+			} else {
+				cells[c] = strings.Repeat(" ", column)
 			}
-		case r.kind == reader.LineHeading:
-			style = readHeading
-		case r.kind == reader.LineQuote:
-			style = readQuote
-			indent = "  "
-		case r.kind == reader.LineAttribution:
-			style = readCite.Align(lipgloss.Center)
-		case r.kind == reader.LineCaption:
-			style = readCaption.Align(lipgloss.Center)
-		case r.kind == reader.LineEpigraph:
-			style = readEpigraph.Align(lipgloss.Center)
-		case r.kind == reader.LinePullQuote:
-			style = readPullQuote.Align(lipgloss.Center)
 		}
-		if r.indent > 0 {
-			indent = strings.Repeat(" ", r.indent) + indent
-		}
-		if r.hyphen {
-			text += "-"
-		}
-		marks := m.rowMarks(i, r)
-		if !r.photo && (len(r.spans) > 0 || len(r.match) > 0 || len(marks) > 0) {
-			text = styledRunsMarked(text, r.spans, r.match, marks, style)
-		}
-		body = append(body, style.Width(column).Render(indent+text))
+		body = append(body, strings.Join(cells, gutter))
 	}
 	for len(body) < rows {
-		body = append(body, strings.Repeat(" ", column))
+		body = append(body, strings.Repeat(" ", totalWidth))
 	}
 	padding := m.verticalPadding()
 	outer := make([]string, 0, len(body)+2*padding)
@@ -800,6 +819,45 @@ func (m readerModel) renderBase() string {
 		}
 	}
 	return frame(w, h, headers, body, footers)
+}
+
+// renderRow styles one visual row inside a column of the given width.
+func (m readerModel) renderRow(index, column int) string {
+	r := m.layout.rows[index]
+	style := readText
+	text := r.text
+	indent := ""
+	switch {
+	case r.title:
+		style = readChapter.Align(lipgloss.Center)
+		if r.line == 1 {
+			style = readDim.Align(lipgloss.Center)
+		}
+	case r.kind == reader.LineHeading:
+		style = readHeading
+	case r.kind == reader.LineQuote:
+		style = readQuote
+		indent = "  "
+	case r.kind == reader.LineAttribution:
+		style = readCite.Align(lipgloss.Center)
+	case r.kind == reader.LineCaption:
+		style = readCaption.Align(lipgloss.Center)
+	case r.kind == reader.LineEpigraph:
+		style = readEpigraph.Align(lipgloss.Center)
+	case r.kind == reader.LinePullQuote:
+		style = readPullQuote.Align(lipgloss.Center)
+	}
+	if r.indent > 0 {
+		indent = strings.Repeat(" ", r.indent) + indent
+	}
+	if r.hyphen {
+		text += "-"
+	}
+	marks := m.rowMarks(index, r)
+	if !r.photo && (len(r.spans) > 0 || len(r.match) > 0 || len(marks) > 0) {
+		text = styledRunsMarked(text, r.spans, r.match, marks, style)
+	}
+	return style.Width(column).Render(indent + text)
 }
 
 func (m readerModel) helpView() string {

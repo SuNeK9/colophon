@@ -23,7 +23,7 @@ var settingsOptions = []settingOption{
 	{category: "Appearance", label: "Theme", field: "Theme", choices: config.Themes, description: "Auto follows your terminal. terminal follows the terminal palette; other themes set text and background."},
 	{category: "Appearance", label: "Accent", field: "Accent", choices: config.Accents},
 	{category: "Reading", label: "Reading mode", field: "ReadingMode", choices: config.ReadingModes, description: "Arrow keys turn pages or move one row. PgUp/PgDn always turn pages."},
-	{category: "Reading", label: "Reading width", field: "ReadingWidth", minimum: 0, maximum: 160, step: 10, description: "0 uses a centered 72-column reading width. Margins shrink on small terminals."},
+	{category: "Reading", label: "Reading width", field: "ReadingWidth", minimum: 0, maximum: 160, step: 10, description: "0 uses a centered 72-column reading width. Two columns appear when the terminal fits them. Margins shrink on small terminals."},
 	{category: "Reading", label: "Side margin", field: "HorizontalMargin", maximum: 12, step: 1},
 	{category: "Reading", label: "Top/bottom margin", field: "VerticalMargin", maximum: 4, step: 1},
 	{category: "Reading", label: "Line spacing", field: "LineSpacing", maximum: 2, step: 1},
