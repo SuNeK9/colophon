@@ -12,8 +12,8 @@ options=('!strip')
 
 source_x86_64=("colophon-${pkgver}-x86_64.tar.gz::https://github.com/aliefe04/colophon/releases/download/v${pkgver}/colophon_${pkgver}_linux_amd64.tar.gz")
 source_aarch64=("colophon-${pkgver}-aarch64.tar.gz::https://github.com/aliefe04/colophon/releases/download/v${pkgver}/colophon_${pkgver}_linux_arm64.tar.gz")
-sha256sums_x86_64=('SKIP')
-sha256sums_aarch64=('SKIP')
+sha256sums_x86_64=('d87c7a510181fad898a8c9660ad1fdf8181c25f0433ceefc87275a1e39352d0a')
+sha256sums_aarch64=('b60af79d5ae45ac0877e47f2b695dac6541a5c6d83c44d3787f06a540dda9252')
 
 package() {
 	install -Dm755 "${srcdir}/colophon" "${pkgdir}/usr/bin/colophon"
