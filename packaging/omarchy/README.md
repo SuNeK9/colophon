@@ -6,17 +6,19 @@ that supports Go programs and 256 colors.
 
 ## Install
 
-### From the AUR (recommended)
+### From the package recipe
 
-Install the binary package with your AUR helper:
+Build the included PKGBUILD:
 
 ```sh
-yay -S colophon-bin
-# or
-paru -S colophon-bin
+git clone https://github.com/aliefe04/colophon.git
+cd colophon/packaging/aur
+makepkg -si
 ```
 
-The PKGBUILD lives in `packaging/aur/PKGBUILD`.
+The AUR package name is `colophon-reader-bin` once it is published. The AUR
+`colophon-bin` package is an unrelated static-site generator, so do not install
+that one.
 
 ### Build from source
 
@@ -67,16 +69,18 @@ Omarchy community packages live in the `omacom/omarchy-pkgs` repository.
 The submission adds two files:
 
 ```text
-pkgbuilds/colophon-bin/PKGBUILD
-pkgbuilds/colophon-bin/.omarchy/package.json
+pkgbuilds/colophon-reader-bin/PKGBUILD
+pkgbuilds/colophon-reader-bin/.omarchy/package.json
 ```
+
+The directory name matches the package name. `colophon-bin` is already taken
+by an unrelated AUR package, so the package must stay out of that name.
 
 Steps:
 
 1. Fork `omacom/omarchy-pkgs`.
-2. Copy `packaging/aur/PKGBUILD` to `pkgbuilds/colophon-bin/PKGBUILD`.
-3. Add `pkgbuilds/colophon-bin/.omarchy/package.json` using the same manifest
-   format as the packages already in that folder. Set the name to `colophon`,
-   the description to "Terminal ebook reader with a memory", and the command
-   to `colophon`.
-4. Open a pull request with a short description and a link to the release.
+2. Copy `packaging/aur/PKGBUILD` to `pkgbuilds/colophon-reader-bin/PKGBUILD`.
+3. Add `pkgbuilds/colophon-reader-bin/.omarchy/package.json` using the same
+   manifest format as the packages already in that folder.
+4. Add the package to `release/owners.json`.
+5. Open a pull request with a short description and a link to the release.

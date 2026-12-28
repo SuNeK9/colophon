@@ -22,7 +22,7 @@ I built colophon, a terminal ebook reader with a memory.
 It reads EPUB, TXT, Markdown, HTML, FB2, CBZ, and PDF in your terminal. It keeps
 bookmarks, highlights, notes, reading history, and stats in local JSON files.
 
-Open source, MIT, v0.1.0.
+Open source, MIT, v0.2.0.
 
 <DEMO_GIF>
 
@@ -100,8 +100,8 @@ Install on Linux or macOS, amd64 or arm64:
 curl -fsSL https://raw.githubusercontent.com/aliefe04/colophon/main/install.sh | sh
 ```
 
-Also available as `.deb` and `.rpm` packages, an AUR `colophon-bin` package, and
-a Homebrew formula recipe.
+Also available as `.deb` and `.rpm` packages, a Homebrew formula, and a `mise`
+install command. An Arch Linux PKGBUILD is in the repository.
 
 Source code: https://github.com/aliefe04/colophon
 
@@ -109,12 +109,12 @@ Source code: https://github.com/aliefe04/colophon
 
 **8/8**
 
-What is not in v0.1.0 yet:
+What is not in v0.2.0 yet:
 
-- No multi-column reading on wide terminals
+- Two-column reading turns off for books with inline photos
 - CBR comic archives are not supported. Convert them to CBZ
 - PDF is text only and needs `pdftotext`
-- Expect rough edges in a first release
+- Expect rough edges in an early release
 
 Reports and small fixes are welcome:
 https://github.com/aliefe04/colophon/issues

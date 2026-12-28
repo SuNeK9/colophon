@@ -33,6 +33,8 @@ read, and writes it down where you can find it again.
 - **Typography that respects the page.** Bold headings, centred epigraphs,
   indented italic quotations, pull quotes, figure captions, inline italic and
   bold, justified text, optional hyphenation and first-line indentation.
+- **Two columns on wide terminals.** The reader sets two reading-width columns
+  side by side when the terminal has room.
 - **Images in the terminal.** Inline photos and a zoomable viewer through
   Kitty, iTerm2, Sixel or half-block fallbacks.
 - **A memory.** Multiple bookmarks, text highlights with colours, notes,
@@ -60,18 +62,20 @@ read, and writes it down where you can find it again.
 # From source
 go install github.com/aliefe04/colophon/cmd/colophon@latest
 
+# mise
+mise use -g go:github.com/aliefe04/colophon/cmd/colophon@latest
+
 # Prebuilt binary with checksum verification
 curl -fsSL https://raw.githubusercontent.com/aliefe04/colophon/main/install.sh | sh
-
-# Arch Linux (AUR)
-yay -S colophon-bin
 
 # macOS
 brew install aliefe04/tap/colophon
 ```
 
 Prebuilt release archives are published for Linux and macOS on amd64 and
-arm64, together with `.deb` and `.rpm` packages.
+arm64, together with `.deb` and `.rpm` packages. Arch Linux users can build
+`packaging/aur/PKGBUILD` with `makepkg -si`. The AUR package name is
+`colophon-reader-bin` once it is published.
 
 ## Quick start
 
@@ -175,7 +179,7 @@ feed also links to author or subject pages.
 colophon fits Omarchy: it follows the terminal palette with the `terminal`
 theme, works over SSH and in tmux, and registers like any TUI:
 
-1. Install: `yay -S colophon-bin` or `go install github.com/aliefe04/colophon/cmd/colophon@latest`.
+1. Install: `go install github.com/aliefe04/colophon/cmd/colophon@latest` or build `packaging/aur/PKGBUILD`.
 2. Open the Omarchy menu (`Super + Space`) → **Install > TUI**.
 3. Name it `colophon`, command `colophon`, pick a window style and an icon.
 4. In settings (`S`) choose the `terminal` theme.
@@ -253,7 +257,8 @@ A raw terminal capture of a real session is in
 
 - PDF text extraction depends on `pdftotext`; layout fidelity varies.
 - CBR is not supported. Convert to CBZ.
-- Multi-column reading on very wide terminals is on the roadmap, not in v0.1.
+- Two-column reading stays off for books with overlaid photos, because photos
+  anchor to one column.
 - Windows is not tested.
 
 ## Design and brand

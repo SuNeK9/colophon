@@ -13,7 +13,7 @@ a post expects an image. Do not add metrics, user counts, or fake quotes.
 
 **Body:**
 
-I released Colophon 0.1.0, an open-source terminal ebook reader written in Go.
+I released Colophon 0.2.0, an open-source terminal ebook reader written in Go.
 
 It opens EPUB 2/3, TXT, Markdown, HTML, FB2, CBZ, and PDF text through
 `pdftotext`. It has a local shelf, OPDS catalogs, table of contents, in-book
@@ -45,8 +45,8 @@ Install on Linux or macOS:
 curl -fsSL https://raw.githubusercontent.com/aliefe04/colophon/main/install.sh | sh
 ```
 
-Limits: no multi-column view on wide terminals yet. CBR is not supported. PDF
-is text only and needs Poppler.
+Limits: two-column reading turns off for books with inline photos. CBR is not
+supported. PDF is text only and needs Poppler.
 
 Repo and docs: https://github.com/aliefe04/colophon
 
@@ -63,7 +63,7 @@ MIT license. Feedback and bug reports are welcome.
 <SCREENSHOT/GIF>
 
 I built Colophon, a terminal ebook reader with memory. This is a release post
-for v0.1.0.
+for v0.2.0.
 
 The theme option `terminal` uses the terminal palette for text, highlights,
 selection, and borders. It follows Omarchy themes when the terminal palette
@@ -95,11 +95,11 @@ It is written in Go with Bubble Tea v2 and Lip Gloss v2. MIT license.
 
 ## r/linux
 
-**Title:** Colophon 0.1.0: open-source terminal ebook reader with memory, sync, and local JSON notes
+**Title:** Colophon 0.2.0: open-source terminal ebook reader with memory, sync, and local JSON notes
 
 **Body:**
 
-I released Colophon 0.1.0, a terminal ebook reader for Linux and macOS. It is
+I released Colophon 0.2.0, a terminal ebook reader for Linux and macOS. It is
 written in Go and licensed under MIT.
 
 What it does:
@@ -121,14 +121,14 @@ curl -fsSL https://raw.githubusercontent.com/aliefe04/colophon/main/install.sh |
 ```
 
 Releases also include `.deb` and `.rpm` packages, tarballs for amd64 and arm64,
-and `checksums.txt`. An AUR `colophon-bin` PKGBUILD and a Homebrew formula
-recipe are in the repository.
+and `checksums.txt`. An Arch Linux PKGBUILD and a Homebrew formula recipe are
+in the repository.
 
 Local reading needs no account and no network. Network access happens only for
 OPDS catalogs, optional sync, and Readwise export.
 
-Known limits in v0.1.0: no multi-column view on wide terminals, no CBR support,
-and PDF is text only.
+Known limits in v0.2.0: two-column reading turns off for books with inline
+photos, no CBR support, and PDF is text only.
 
 Source: https://github.com/aliefe04/colophon
 
@@ -138,24 +138,28 @@ Bug reports with your distribution, terminal, and version are welcome.
 
 ## r/archlinux
 
-**Title:** Colophon 0.1.0 is on the AUR as colophon-bin
+**Title:** Colophon 0.2.0: PKGBUILD for a terminal ebook reader
 
 **Body:**
 
-I packaged Colophon 0.1.0 for Arch Linux as `colophon-bin`. It is a terminal
-ebook reader with memory.
+I packaged Colophon 0.2.0 for Arch Linux as `colophon-reader-bin`. It is a
+terminal ebook reader with memory.
 
-Install with your AUR helper:
+The AUR package is not published yet. Until it is, build the PKGBUILD from the
+repository:
 
 ```sh
-yay -S colophon-bin
-# or
-paru -S colophon-bin
+git clone https://github.com/aliefe04/colophon.git
+cd colophon/packaging/aur
+makepkg -si
 ```
 
+When the package reaches the AUR, its name is `colophon-reader-bin`. The AUR
+`colophon` and `colophon-bin` packages belong to an unrelated static-site
+generator, so the reader does not use those names.
+
 The package installs the prebuilt `colophon` binary to `/usr/bin/colophon` and
-the MIT license to `/usr/share/licenses/colophon/`. It provides `colophon` and
-conflicts with a package of that name.
+the MIT license to `/usr/share/licenses/colophon-reader-bin/`.
 
 Optional packages:
 
@@ -178,8 +182,7 @@ Config lives in `~/.config/colophon/`. Data lives in
 The PKGBUILD is in the repository under `packaging/aur/PKGBUILD`:
 https://github.com/aliefe04/colophon
 
-The AUR package is `colophon-bin`. Report packaging bugs through the GitHub
-issue tracker.
+Report packaging bugs through the GitHub issue tracker.
 
 ---
 
@@ -191,14 +194,17 @@ issue tracker.
 
 <SCREENSHOT/GIF>
 
-Colophon 0.1.0 is available on the AUR as `colophon-bin`. It is a terminal
-ebook reader with bookmarks, highlights, notes, search, and optional sync.
-
-Install:
+Colophon 0.2.0 is not on the AUR yet. Build the PKGBUILD from the repository:
 
 ```sh
-yay -S colophon-bin
+git clone https://github.com/aliefe04/colophon.git
+cd colophon/packaging/aur
+makepkg -si
 ```
+
+The AUR package name is `colophon-reader-bin` once it is published. It is a
+terminal ebook reader with bookmarks, highlights, notes, search, and optional
+sync.
 
 Add it to the Omarchy menu:
 
@@ -217,5 +223,5 @@ https://github.com/aliefe04/colophon/blob/main/docs/omarchy.md
 
 Source and issues: https://github.com/aliefe04/colophon
 
-Limits in v0.1.0: no multi-column view on wide terminals yet, no CBR support,
-and PDF is text only.
+Limits in v0.2.0: two-column reading turns off for books with inline photos, no
+CBR support, and PDF is text only.

@@ -25,6 +25,7 @@ can copy or export.
 - Optional KOReader kosync progress sync
 - OPDS 1.2 and 2.0 catalogs with Project Gutenberg as the default
 - Inline images where the terminal supports them, plus an image viewer
+- Two-column reading on wide terminals
 - Dictionary lookup with `sdcv` when it is installed
 - Settings for theme, hyphenation, first-line indent, and chapter page breaks
 - A `terminal` theme that follows the terminal palette, including Omarchy
@@ -53,8 +54,8 @@ go install github.com/aliefe04/colophon/cmd/colophon@latest
 ```
 
 Release archives for Linux and macOS are on GitHub. The release also has `.deb`
-and `.rpm` packages and a checksums file. An AUR `colophon-bin` PKGBUILD and a
-Homebrew formula recipe are in the repository.
+and `.rpm` packages and a checksums file. An Arch Linux PKGBUILD and a Homebrew
+formula recipe are in the repository.
 
 Repository: https://github.com/aliefe04/colophon
 
@@ -62,9 +63,9 @@ License: MIT
 
 ## Limits
 
-This is version 0.1.0. It is new and it will have rough edges.
+This is version 0.2.0. It is new and it will have rough edges.
 
-- Multi-column reading on wide terminals is not included yet.
+- Two-column reading turns off for books with inline photos.
 - CBR files are not supported. Convert CBR to CBZ.
 - PDF reading is text only, needs `pdftotext` from Poppler, and does not show
   images or complex layout.

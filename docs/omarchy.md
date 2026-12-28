@@ -5,15 +5,19 @@ Linux and a tiling window manager. Colophon runs in its terminal.
 
 ## Install
 
-Use the AUR package:
+Build from the included PKGBUILD:
 
 ```sh
-yay -S colophon-bin
-# or
-paru -S colophon-bin
+git clone https://github.com/aliefe04/colophon.git
+cd colophon/packaging/aur
+makepkg -si
 ```
 
-If you prefer to build from source:
+The AUR package name is `colophon-reader-bin` once it is published. The AUR
+`colophon-bin` package is an unrelated static-site generator, so do not install
+it.
+
+If you prefer not to use a package, build from source:
 
 ```sh
 git clone https://github.com/aliefe04/colophon.git
@@ -61,7 +65,7 @@ set -g status-right '#(colophon title)'
 ## Uninstall
 
 ```sh
-yay -Rns colophon-bin
+sudo pacman -Rns colophon-reader-bin
 ```
 
 Your memory files stay in `~/.local/share/colophon/`. Remove that directory
