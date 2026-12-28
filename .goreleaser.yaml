@@ -1,0 +1,70 @@
+version: 2
+
+project_name: colophon
+
+builds:
+  - id: colophon
+    main: ./cmd/colophon
+    binary: colophon
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w -X main.version={{.Version}}
+
+archives:
+  - id: colophon
+    formats:
+      - tar.gz
+    name_template: "colophon_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+      - CHANGELOG.md
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+nfpms:
+  - id: packages
+    package_name: colophon
+    vendor: Ali Efe Çakıcı
+    homepage: https://github.com/aliefe04/colophon
+    maintainer: Ali Efe Çakıcı <aliefe04@users.noreply.github.com>
+    description: Terminal ebook reader with a memory
+    license: MIT
+    formats:
+      - deb
+      - rpm
+    bindir: /usr/bin
+    contents:
+      - dst: /usr/share/licenses/colophon/LICENSE
+        src: ./LICENSE
+        file_info:
+          mode: 0644
+
+release:
+  draft: false
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^chore:"
+      - "^test:"
+  groups:
+    - title: Features
+      regexp: "^feat:"
+      order: 0
+    - title: Fixes
+      regexp: "^fix:"
+      order: 1
+    - title: Other changes
+      order: 999
