@@ -16,12 +16,12 @@ item only when the evidence exists in the repository or a release.
 
 ## Release engineering
 
-- [x] Public repository `aliefe04/colophon` with releases v0.1.0 and v0.1.1
+- [x] Public repository `aliefe04/colophon` with releases v0.1.0, v0.1.1 and v0.2.0
 - [x] GitHub Actions CI: gofmt, go vet, `go test -race ./...` (run passed)
 - [x] GoReleaser: linux/darwin amd64+arm64 archives, checksums, .deb/.rpm packages (v0.1.0 released)
 - [x] `curl -fsSL ... | sh` installer (installed v0.1.0 with checksum verification)
 - [x] `go install github.com/aliefe04/colophon/cmd/colophon@latest` (verified from proxy)
-- [x] Homebrew tap formula (aliefe04/homebrew-tap) and AUR `colophon-bin` PKGBUILD with release checksums
+- [x] Homebrew tap formula (aliefe04/homebrew-tap) and `colophon-reader-bin` PKGBUILD with release checksums
 - [x] Version flag and `--help`
 
 ## Product
@@ -40,19 +40,20 @@ item only when the evidence exists in the repository or a release.
 - [x] Typography options: chapter page breaks, hyphenation, first-line indent, pull quotes
 - [x] Terminal palette theme and Omarchy colour following
 - [x] Terminal title progress and `colophon title` command
-- [ ] Adaptive multi-column reading on wide terminals (roadmap, not in v0.1)
+- [x] Adaptive two-column reading on wide terminals (single column when photos are overlaid)
 - [x] Dictionary lookup via `sdcv` when installed
 - [x] Links and footnotes navigation
 
 ## Packaging and communities
 
-- [x] AUR `colophon-bin` PKGBUILD in `packaging/aur/` (submission to AUR needs the maintainer account)
+- [ ] Publish `colophon-reader-bin` to the AUR (PKGBUILD is ready in `packaging/aur/`; needs an AUR account and SSH key)
 - [x] Homebrew formula in `packaging/homebrew/` and published in `aliefe04/homebrew-tap`
 - [x] Omarchy package recipe (`packaging/omarchy/`) and `Install > TUI` guide
-- [x] PR to `omacom/omarchy-pkgs` (`pkgbuilds/colophon-bin/` + `.omarchy/package.json`): https://github.com/omacom/omarchy-pkgs/pull/6987
-- [ ] Entry on omarchyapps.com after the AUR package exists
-- [ ] Nix flake or `mise` snippet
-- [ ] Submit to awesome-tui and The Terminal Index
+- [x] PR to `omacom/omarchy-pkgs` (`pkgbuilds/colophon-reader-bin/` + `.omarchy/package.json`): https://github.com/omacom/omarchy-pkgs/pull/6987
+- [ ] omarchyapps.com entry (automatic once the omarchy-pkgs PR merges; the site mirrors `omacom/omarchy-pkgs`)
+- [x] `mise` snippet in README (`mise use -g go:github.com/aliefe04/colophon/cmd/colophon@latest`)
+- [x] awesome-tui PR: https://github.com/rothgar/awesome-tuis/pull/1141
+- [ ] The Terminal Index submission (needs 10 repository stars; 0 now)
 - [ ] Homebrew core application once the repository reaches 225 stars
 
 ## Launch day
@@ -66,6 +67,6 @@ item only when the evidence exists in the repository or a release.
 
 ## After launch
 
-- [ ] Weekly release notes in `CHANGELOG.md`
-- [ ] Roadmap issue with `good first issue` labels
+- [x] Release notes in `CHANGELOG.md` for v0.1.0, v0.1.1 and v0.2.0 (keep the Unreleased section current)
+- [x] Roadmap issue with `good first issue` labels: https://github.com/aliefe04/colophon/issues/3 (good first: #1, #2)
 - [ ] Tag a `v1.0.0` when formats, memory and sync survived two weeks of use

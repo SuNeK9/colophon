@@ -7,6 +7,23 @@ Colophon uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-28
+
+### Added
+
+- Adaptive two-column reading on wide terminals. Each column keeps the
+  configured reading width.
+- Source tabs on the shelf, PocketBook Cloud, OPDS and sign-in screens. Keys
+  `1`, `2`, and `3` jump to a source, and `tab` cycles.
+- `mise` install command in the README.
+
+### Fixed
+
+- OPDS entries such as Project Gutenberg books open on `enter` instead of
+  opening an author or subject feed.
+- PocketBook Cloud reads and saves the reading position through the current
+  API.
+
 ## [0.1.1] - 2026-12-28
 
 ### Fixed
@@ -50,6 +67,7 @@ Colophon uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Linux and macOS builds for amd64 and arm64, with `.deb` and `.rpm` packages,
   checksums, an install script, an AUR PKGBUILD, and a Homebrew formula.
 
-[Unreleased]: https://github.com/aliefe04/colophon/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/aliefe04/colophon/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/aliefe04/colophon/releases/tag/v0.2.0
 [0.1.1]: https://github.com/aliefe04/colophon/releases/tag/v0.1.1
 [0.1.0]: https://github.com/aliefe04/colophon/releases/tag/v0.1.0
