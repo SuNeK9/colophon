@@ -86,7 +86,7 @@ func (f *fakeCloud) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
-	case r.Method == http.MethodGet && r.URL.Path == "/reader/documentInformation":
+	case r.Method == http.MethodGet && r.URL.Path == "/fileops/info":
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprintf(w, `{"status":"ok","hash":"opaque-resource","position":{"pointer":%q,"pointer_pb":%q,"percent":%d,"updated":%q}}`,
 			f.pointer, f.pointerPb, f.percent, f.updated.UTC().Format(time.RFC3339))

@@ -14,9 +14,10 @@ import (
 	pbc "github.com/micronull/pocketbook-cloud-client"
 )
 
-// nativeBaseURL is the host and path of the PocketBook Cloud reader API, the
-// one the native web reader uses.
-const nativeBaseURL = "https://cloud.pocketbook.digital/api/v1.0/"
+// nativeBaseURL is the host and path of the PocketBook Cloud API. Version 1.1
+// carries the file metadata read and the read-position write the current web
+// reader uses.
+const nativeBaseURL = "https://cloud.pocketbook.digital/api/v1.1/"
 
 // defaultNativeTimeout bounds one native request, including reading its body,
 // when the caller's context has no deadline. A caller's deadline is kept as given.
@@ -75,6 +76,12 @@ func newNativeTransport(base string, hc *http.Client) nativeTransport {
 
 // endpoint returns the URL of a native path with fast_hash set in the query.
 func (t nativeTransport) endpoint(fastHash string, segments ...string) (string, error) {
+	return t.endpointWith(fastHash, nil, segments...)
+}
+
+// endpointWith returns the URL of a native path with fast_hash and any extra
+// query values set.
+func (t nativeTransport) endpointWith(fastHash string, extra url.Values, segments ...string) (string, error) {
 	u, err := url.Parse(t.base)
 	if err != nil {
 		return "", fmt.Errorf("native base URL: %w", err)
@@ -82,6 +89,11 @@ func (t nativeTransport) endpoint(fastHash string, segments ...string) (string, 
 	u = u.JoinPath(segments...)
 	q := u.Query()
 	q.Set("fast_hash", fastHash)
+	for key, values := range extra {
+		for _, value := range values {
+			q.Add(key, value)
+		}
+	}
 	u.RawQuery = q.Encode()
 	return u.String(), nil
 }
@@ -144,10 +156,11 @@ func requestError(op string, err error) error {
 
 // NativePosition reads the account's reading position for the book with the
 // given file hash. A book with no position returns the zero NativePosition.
-// The response is decoded only as far as the position is needed.
+// The response is decoded only as far as the position is needed. Current Cloud
+// accounts expose the position on the fileops/info endpoint.
 func (c *Client) NativePosition(ctx context.Context, token, fastHash string) (NativePosition, error) {
 	const op = "read position"
-	endpoint, err := c.native.endpoint(fastHash, "reader", "documentInformation")
+	endpoint, err := c.native.endpointWith(fastHash, url.Values{"include_metadata": {"true"}}, "fileops", "info")
 	if err != nil {
 		return NativePosition{}, fmt.Errorf("%s: %w", op, err)
 	}

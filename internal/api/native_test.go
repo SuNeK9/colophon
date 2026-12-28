@@ -20,23 +20,24 @@ func nativeServer(t *testing.T, h http.HandlerFunc) *Client {
 }
 
 func TestNativePositionReadsTheDocumentPosition(t *testing.T) {
-	var path, hash, auth string
+	var path, hash, metadata, auth string
 	c := nativeServer(t, func(w http.ResponseWriter, r *http.Request) {
 		path = r.URL.Path
 		hash = r.URL.Query().Get("fast_hash")
+		metadata = r.URL.Query().Get("include_metadata")
 		auth = r.Header.Get("Authorization")
-		_, _ = io.WriteString(w, `{"status":"ok","hash":"opaque-resource-id","baseUrl":"https://signed.example/x?sig=secret",`+
-			`"position":{"pointer":"#epubcfi(/6/24!/4/4/1)","pointer_pb":"#epubcfi(/6/24!/4/4/1)","percent":3,"updated":"2026-10-08T10:11:12Z"}}`)
+		_, _ = io.WriteString(w, `{"bytes":727870,"fast_hash":"HASH1","metadata":{"title":"Book"},`+
+			`"position":{"percent":32,"pointer":"#epubcfi(/6/16!/4/154/2/2/2/20/1)","pointer_pb":"pbr:/webkit?##epubcfi(/6/16!/4/154/2/2/2/20/1)","status":"reading","updated":"2026-12-11T21:14:46+00:00"}}`)
 	})
 
 	pos, err := c.NativePosition(context.Background(), "tok", "HASH1")
 	if err != nil {
 		t.Fatalf("NativePosition: %v", err)
 	}
-	if path != "/reader/documentInformation" || hash != "HASH1" || auth != "Bearer tok" {
-		t.Errorf("request = path %q hash %q auth %q", path, hash, auth)
+	if path != "/fileops/info" || hash != "HASH1" || metadata != "true" || auth != "Bearer tok" {
+		t.Errorf("request = path %q hash %q metadata %q auth %q", path, hash, metadata, auth)
 	}
-	if pos.Pointer != "#epubcfi(/6/24!/4/4/1)" || pos.PointerPb != pos.Pointer || pos.Percent != 3 {
+	if pos.Pointer != "#epubcfi(/6/16!/4/154/2/2/2/20/1)" || pos.PointerPb != "pbr:/webkit?##epubcfi(/6/16!/4/154/2/2/2/20/1)" || pos.Percent != 32 {
 		t.Errorf("position = %+v", pos)
 	}
 	if pos.Updated.IsZero() {

@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/aliefe04/colophon/internal/api"
 	"github.com/aliefe04/colophon/internal/memory"
 	"github.com/aliefe04/colophon/internal/reader"
 	"github.com/aliefe04/colophon/internal/state"
@@ -404,6 +405,13 @@ func refreshFailure(err error) (body, brief, help string) {
 	if isTimeout(err) {
 		return "Cloud timed out. C:retry", "Cloud timed out. C:retry",
 			"Cloud timed out. Reading saved position. C:retry"
+	}
+	var httpErr *api.HTTPError
+	if errors.As(err, &httpErr) {
+		reason := fmt.Sprintf("HTTP %d", httpErr.Status)
+		return fmt.Sprintf("Cloud unavailable (%s). C:retry", reason),
+			fmt.Sprintf("Cloud error (%s). C:retry", reason),
+			fmt.Sprintf("Cloud unavailable (%v). Reading saved position. C:retry", err)
 	}
 	return "Cloud unavailable. C:retry", "Cloud error. C:retry",
 		fmt.Sprintf("Cloud unavailable (%v). Reading saved position. C:retry", err)
