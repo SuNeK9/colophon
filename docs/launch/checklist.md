@@ -38,7 +38,7 @@ item only when the evidence exists in the repository or a release.
 - [x] Typography options: chapter page breaks, hyphenation, first-line indent, pull quotes
 - [x] Terminal palette theme and Omarchy colour following
 - [x] Terminal title progress and `colophon title` command
-- [x] Adaptive multi-column reading on wide terminals
+- [ ] Adaptive multi-column reading on wide terminals (roadmap, not in v0.1)
 - [x] Dictionary lookup via `sdcv` when installed
 - [x] Links and footnotes navigation
 

@@ -1,315 +1,256 @@
-# PocketBook Cloud TUI
+<p align="center">
+  <img src="docs/brand/web/colophon-mark-mono-c2820e-180.png" width="104" alt="colophon mark">
+</p>
 
-A terminal UI for browsing your PocketBook Cloud library, downloading books, and reading EPUB and TXT files in the terminal.
+<h1 align="center">colophon</h1>
 
-## Features
+<p align="center"><strong>A terminal ebook reader with a memory.</strong></p>
 
-- **Sign in with email and PocketBook password** through the PocketBook Cloud API. The session is stored locally.
-- **Browse your library** with the most recently read books first. Cloud bookmarks and local saves determine reading order. Filter by title or author.
-- **Book details** with metadata and a progress bar. Scroll the details in short terminals.
-- **Table of contents and search**: Jump to any section or find a phrase across the whole book.
-- **Download books** to a local cache directory.
-- **Read EPUB and TXT** as text in the terminal. Resume from a Cloud bookmark or a saved local position.
-- **Native EPUB Cloud positions** with fresh reads, confirmed saves, and choices when another device changes the bookmark.
-- **Light and dark terminals**: colors follow the terminal background.
+<p align="center">
+  Read EPUB, Markdown, HTML, FB2, CBZ and more in your terminal.<br>
+  Keep bookmarks, highlights and notes. Sync with PocketBook Cloud and KOReader.
+</p>
 
+<p align="center">
+  <a href="LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/license-MIT-c2820e"></a>
+  <img alt="Go 1.26+" src="https://img.shields.io/badge/go-1.26%2B-00add8">
+  <img alt="Linux and macOS" src="https://img.shields.io/badge/platform-linux%20%7C%20macOS-1c1917">
+</p>
 
-## Requirements
+colophon is a calm, keyboard-first reading room for people who live in the
+terminal. It is named after the note at the end of a book that records how it
+was made: the typeface, the press, the people. This one remembers what you
+read, and writes it down where you can find it again.
 
-- Go 1.26.1 or newer (the version in `go.mod`)
-- A PocketBook Cloud account, with its email address and PocketBook password
-- A terminal of at least 20x8 cells. The layouts are built for 40x14 and 80x24.
+## Highlights
 
-## Build
+- **Read any book.** EPUB 2 and 3, TXT, Markdown, HTML, FB2, CBZ comics, and
+  PDF through `pdftotext` when poppler is installed.
+- **Typography that respects the page.** Bold headings, centred epigraphs,
+  indented italic quotations, pull quotes, figure captions, inline italic and
+  bold, justified text, optional hyphenation and first-line indentation.
+- **Images in the terminal.** Inline photos and a zoomable viewer through
+  Kitty, iTerm2, Sixel or half-block fallbacks.
+- **A memory.** Multiple bookmarks, text highlights with colours, notes,
+  reading history, reading stats and time left in the chapter.
+- **Search and contents.** Table of contents from the EPUB navigation, in-book
+  search with match stepping and highlights on the page.
+- **Links and footnotes.** Press `enter` on a page with links to open the link
+  picker and jump to the footnote or chapter. External links are copied.
+- **A local shelf.** Point colophon at folders of books; it scans them, keeps
+  titles, authors and covers, and saves your place by file hash.
+- **OPDS catalogs.** Browse Project Gutenberg, Calibre-Web, Kavita, Komga or
+  any OPDS 1.2/2.0 server and open a book straight from the catalog.
+- **Sync that fits your shelf.**
+  - PocketBook Cloud: login, cloud library and reading position.
+  - KOReader `kosync`: progress sync with your e-reader.
+- **Export.** Markdown, JSON, or Readwise.
+- **Terminal native.** OSC 52 clipboard copy, `colophon title` for tmux,
+  a `terminal` theme that follows your terminal palette (great on Omarchy),
+  and mouse support when you want it.
+- **Single binary.** No runtime, no daemon, no database. State is plain JSON.
 
-```bash
-git clone https://github.com/aliefe04/pocketbook-tui.git
-cd pocketbook-tui
-go build -o pbtui ./cmd/pbtui
-./pbtui
+## Install
+
+```sh
+# From source
+go install github.com/aliefe04/colophon/cmd/colophon@latest
+
+# Prebuilt binary with checksum verification
+curl -fsSL https://raw.githubusercontent.com/aliefe04/colophon/main/install.sh | sh
+
+# Arch Linux (AUR)
+yay -S colophon-bin
+
+# macOS
+brew install aliefe04/tap/colophon
 ```
 
-The Go module path is `github.com/aliefe/pocketbook-tui`.
-
-## Signing in
-
-The TUI keeps its own session. Signing in to PocketBook Cloud in a browser, including through Zen or with Google, does not sign the TUI in.
-
-The TUI signs in with the email and PocketBook password of your PocketBook Cloud account. Follow these steps on first launch:
-
-1. Enter your email, then press `enter`.
-2. Choose your account's provider with `↑` / `↓` or `tab`, then press `enter`.
-3. Enter your PocketBook password, then press `enter`.
-
-The library opens after a successful sign-in. If sign-in fails, press `enter` to start again.
-
-The server takes about ten seconds to list the providers of an address, so the TUI works around it:
-
-- The lookup starts while you type the email, and the result is kept for that address.
-- After a sign-in, the provider of that sign-in is shown at once on the next sign-in, and the full list replaces it as soon as the server answers. The step says `Checking available servers…` while that runs.
-- Your provider is stored in `~/.config/pocketbook-tui/config.json` together with its name. The provider list itself is never stored.
-
-## Controls
-
-### Sign-in
-
-| Key | Action |
-|-----|--------|
-| `enter` | Continue to the next step, or retry after an error |
-| `↑` / `↓` / `tab` | Choose a provider |
-| `esc` / `ctrl+c` | Quit |
-
-### Library
-
-| Key | Action |
-|-----|--------|
-| `j` / `k`, `↑` / `↓` | Move the selection |
-| `r` | Read the selected book |
-| `enter` | Open the book's details |
-| `d` | Download the selected book to the cache |
-| `/` | Start a new filter |
-| `R` | Refresh the library. The filter stays in place |
-| `L` | Log out: clear the saved session and return to sign-in |
-| `q` / `esc` / `ctrl+c` | Quit |
-
-Filter notes:
-
-- The filter matches titles and authors, and ignores case.
-- Type to narrow the list. Press `backspace` to delete one character.
-- Press `enter` or `esc` to keep the filter and stop typing.
-- Press `/` to start a new, empty filter.
-
-### Details
-
-| Key | Action |
-|-----|--------|
-| `r` | Read the book |
-| `d` | Download the book |
-| `j` / `k`, `↑` / `↓` | Scroll the details one row |
-| `PgDn` / `PgUp` | Scroll the details one page |
-| `esc` / `b` / `backspace` | Back to the library |
-| `q` / `ctrl+c` | Quit |
-
-The TUI hides fields without a value. It shows DRM and LCP only when they are set. It shows a scroll hint when the details do not fit.
-
-### Resume choice
-
-When Cloud and local positions differ, the TUI shows both sources and their saved percentages. Cloud is selected first.
-
-| Key | Action |
-|-----|--------|
-| `↑` / `↓`, `k` / `j` | Choose Cloud or Local |
-| `enter` | Open the chosen position |
-| `esc` / `q` | Cancel and return to the previous screen without saving |
-| `ctrl+c` | Quit without saving |
-
-### Reader
-
-| Key | Action |
-|-----|--------|
-| `j` / `k` | Scroll one displayed row |
-| `↑` / `↓` | Turn a page in page mode, or scroll one row in scroll mode |
-| `d` / `u`, `PgDn` / `PgUp`, `→` / `←` | Next / previous page |
-| `f` / `space`, `b` | Next / previous page |
-| `P` | Switch between page and scroll modes |
-| `n` / `p` | Next / previous chapter |
-| `g` / `G` | Start / end of the chapter |
-| `t` | List the table of contents. Choose an entry with `j` / `k` and jump with `enter` |
-| `/` | Find text in the book. `enter` jumps to the first match after the current passage |
-| `]` / `[` | Next / previous match. The matches wrap around the book |
-| `?` | Show or hide the control list |
-| `↑` / `↓`, `PgUp` / `PgDn` inside help | Scroll the complete controls and Cloud status without moving the book |
-| `q` / `esc` inside help | Return to reading without saving |
-| `C` | Check Cloud again, or review a changed Cloud position |
-| `S` | Open settings from the reader, library, or book details |
-| `I` | View an embedded photo without changing the reading position |
-| `q` / `esc` | Save locally and sync supported EPUB positions. Return after Cloud confirms. `esc` clears an active search first |
-| `ctrl+c` | Quit without saving the position |
-
-If the local save fails, the reader stays open. Nothing is sent to Cloud. Press `q` to retry the local save.
-
-Cloud failures and changed bookmarks keep the reader open with these choices:
-
-| Key | Action |
-|-----|--------|
-| `o` | Overwrite a changed Cloud bookmark with this passage, after another fresh check |
-| `c` | Load the changed Cloud bookmark |
-| `r` | Retry a failed Cloud sync |
-| `l` | Keep the position on this device only and return to the library |
-| `enter` | Keep reading without sending a position |
-| `ctrl+c` | Quit without another save or Cloud write |
-
-Small terminals show compact choices. The `↵` symbol means `enter`.
-
-## Customization
-
-Settings shortcuts appear in the library, book-detail, and reader bars, including compact terminals.
-Important save notices remain visible when the reader bars are hidden.
-
-Press `S` to open settings. Changes stay in a draft until you press `s` to save.
-Press `esc` to discard the draft. Press `r` to reset the draft to defaults.
-Use `↑`/`↓` to select a setting, `←`/`→` to change it, and `tab` to reach the next category.
-
-| Category | Settings |
-|----------|----------|
-| Appearance | Auto, dark, light, or sepia theme. Blue, green, amber, purple, or rose accent |
-| Reading | Page or scroll mode. Reading width, side margins, top/bottom margins, line spacing, paragraph spacing, left alignment or justification |
-| Reading information | Header and footer visibility. Percentage, terminal page count, a two-row book footer, both, or neither. Page overlap |
-| Images | Color, grayscale, captions only, or hidden. Auto/native graphics or portable blocks. Auto height, or 4 to 60 rows |
-| Controls | Mouse wheel. Separate custom keys for next page, previous page, line down, and line up |
-| Library | Recent reading, title, or author order. Compact one-row entries |
-| Cloud | Automatic checks on opening. Sync on exit. Request timeout from 5 to 120 seconds |
-
-For a custom key, select its setting, press `enter`, then press the new key.
-Settings reject duplicate keys and keys reserved for safe exits, Cloud recovery, and chapter navigation.
-Page overlap repeats selected rows when you turn a page.
-
-The `book` progress mode replaces the reader control row with two centred rows: the page count, for example `142 / 442`, and the pages before the next chapter, for example `15 pages to next chapter`.
-Both rows count pages of the current terminal layout, not device pages.
-The last chapter shows `End of book`. Hide the header for the closest match to the PocketBook device page.
-
-Disabling automatic Cloud checks still permits manual `C` checks.
-Disabling Cloud sync keeps reading positions on this device only, including during conflict recovery.
-Layout changes preserve the source passage. Page counts describe the current terminal layout.
-
-Preferences live in `~/.config/pocketbook-tui/preferences.json`, separate from login and reading-position files.
-Invalid preferences show an error without replacing the file.
-Change font family and font size in your terminal application.
-
-
-## Books and reading
-
-- **Formats:** The reader supports EPUB and TXT only. It rejects other formats.
-- **DRM:** The reader rejects books marked DRM or LCP.
-- **Reader output:** The reader displays text and embedded PNG, JPEG, and GIF photos. It styles headings, epigraphs, quotations, and figure captions like the PocketBook device. It shows inline italics, bold text, underlines, and links from the book markup. It does not reproduce fonts or the device's page layout.
-- **Contents and search:** The reader reads the EPUB 3 navigation document or the EPUB 2 NCX for the table of contents. Search matches whole phrases, ignores case, and marks every match on the page. A book without a table of contents says so when you press `t`.
-- **Page turns:** Page movement follows displayed rows, including wrapped paragraphs and chapter boundaries. It does not skip the rest of a long paragraph.
-- **Resizing:** The current source passage stays visible when the terminal width changes.
-- **Saved positions:** Local positions identify paragraphs or text boundaries. Cloud positions can identify a paragraph or an image, not a terminal-specific page boundary.
-- **Cloud bookmarks:** The reader resolves supported EPUB location markers, called CFI, to their paragraph or image. It does not restore a device's exact page layout.
-- **Approximate resume:** If a bookmark cannot be resolved, the reader estimates the position from the Cloud percentage. It labels this estimate.
-- **Reading percentages:** The terminal percentage counts text lines, so it can differ from the Cloud percentage. The resume notice shows the saved Cloud percentage.
-- **Local positions:** The reader saves locally before any Cloud write. TXT positions remain local-only.
-- **Unmapped passages:** If the reader cannot map a passage to an exact EPUB location, it saves locally and shows a warning.
-- **Earlier positions:** The reader converts older local positions when you open their books. It saves the current format when you leave the reader.
-
-
-### Embedded photos
-
-The reader checks native image support at startup with a short terminal query.
-Compatible terminals display full-resolution images through the [Kitty graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/).
-Native placement preserves the image's pixels instead of reducing its labels to colored text cells.
-
-Other terminals use portable colored blocks with area averaging when shrinking images.
-This fallback has fewer pixels, so small diagram labels can remain unreadable.
-Choose captions-only mode if you do not want block previews.
-
-Inline height defaults to Auto, which follows the reading width and image aspect ratio.
-An explicit saved height remains unchanged.
-Use settings to select Auto/native rendering or force portable blocks.
-
-
-Press `I` to open the photo viewer. Press `n`/`p` to change photos, `+`/`-` to zoom, and arrow keys to pan.
-Press `0` to fit the photo again. Press `esc`, `q`, or `I` to return to reading without saving or syncing.
-The viewer also works when inline photos are hidden.
-
-Press `O` inside the viewer to open the original image in your operating system's image viewer.
-The reader creates a private temporary PNG and keeps your reading position unchanged.
-It removes its temporary exports when you quit.
-
-The reader accepts embedded PNG, JPEG, and GIF resources. GIF display uses the first frame.
-It does not fetch remote images or render SVG vectors.
-Color and grayscale modes explain unavailable images while keeping following text readable.
-
-Image resources have limits of 8 MiB each, 32 MiB combined, and 8 million decoded pixels per image.
-The reader reports images above these limits instead of allocating their full decoded size.
-Cloud bookmarks can name an image exactly. Existing local positions still identify a paragraph or text boundary.
-
-## Cloud synchronization
-
-Opening a cached EPUB shows the last known Cloud bookmark or local save without waiting for the network.
-The reader checks Cloud in the background, with a default 30-second request deadline. Change this deadline in settings.
-Different cached Cloud and local positions produce a choice, with Cloud selected first.
-
-If Cloud times out, reading stays available. Press `C` to retry.
-If Cloud reports another position, press `C` to review it.
-The refresh does not move you or send a position.
-
-The reader shows a short Cloud status above the text. Press `?` to see the full status.
-
-Leaving with `q` or `esc` saves locally, checks the current Cloud bookmark, then sends an exact EPUB location.
-The TUI reports `Synced to Cloud` only after a fresh read confirms both native pointers and the percentage.
-It syncs when you leave the reader, not after every page.
-
-Closing an unchanged, exact Cloud resume checks Cloud without writing.
-This preserves the original character offset, percentage, and update time.
-An unchanged approximate resume never sends its estimated position.
-
-Earlier passages are valid saves. The TUI does not keep the highest percentage.
-If either native pointer or the percentage changed elsewhere, the reader asks before overwriting it.
-
-These requests cannot atomically compare and save.
-A simultaneous device write can still occur between the check and save.
-Close and sync one reader before continuing on another device.
-
-Expired TUI sessions require signing in again.
-Choose `l` to leave the reader, then use `L` in the library and sign in.
-Browser sessions do not renew the TUI token.
-
-### Verse device check
-
-Use a disposable, non-DRM EPUB for device checks.
-The dedicated development book is `pocketbook-tui-sync-test.epub`, with `SYNC_EARLY_*`, `SYNC_MIDDLE_*`, and `SYNC_LATE_*` paragraph markers.
-Compare the marked paragraph, not just its percentage.
-
-1. Sign in to the same PocketBook Cloud account on the TUI and Verse.
-2. In the TUI, move until `SYNC_LATE_12` is the first paragraph on screen.
-3. Press `q` and wait for `Synced to Cloud`.
-4. Sync Cloud on Verse, then close and reopen the test book.
-5. Confirm Verse opens at `SYNC_LATE_12`.
-6. On Verse, move back to `SYNC_EARLY_03`, close the book, and sync Cloud.
-7. Open the test book in the TUI. Choose Cloud if asked.
-8. Confirm the first paragraph is `SYNC_EARLY_03`.
-
-Repeat with a different marked paragraph in the iOS app to check that client's bookmarks.
-Physical Verse and iOS results remain unverified until these device checks pass.
-
-
-## Local files
-
-| What | Where |
-|------|-------|
-| Session (token, refresh token, provider, shop ID) | `~/.config/pocketbook-tui/config.json` (created with mode `0600`) |
-| Preferences | `~/.config/pocketbook-tui/preferences.json` (atomic saves, mode `0600`) |
-| Downloaded books | `~/.config/pocketbook/` |
-| Reading positions | `~/.config/pocketbook-tui/positions/<book-hash>.json` |
-
-Downloading a book overwrites the cached file of the same name. Opening a book uses the cached copy when it exists, and downloads it otherwise.
-
-Cached files use the server's file name. When the server gives no name, the file is `<book-hash>.<format>`.
-
-## Limitations
-
-- Native EPUB Cloud saves are implemented. Physical Verse and iOS interoperability still needs device verification.
-- The reader does not support all PocketBook formats. Terminal-cell photos have lower detail than native graphics.
-
-## How it works
-
-This tool uses the [PocketBook Cloud REST API](https://cloud.pocketbook.digital/api/v1.0/) through the [`micronull/pocketbook-cloud-client`](https://github.com/micronull/pocketbook-cloud-client) Go library.
-Native bookmark requests use the same endpoints as [PocketBook's web reader](https://cloud.pocketbook.digital/reader_new/).
-The API is not publicly documented and may change without notice.
-
-## Tech stack
-
-- [Bubble Tea](https://github.com/charmbracelet/bubbletea): terminal UI framework
-- [Bubbles](https://github.com/charmbracelet/bubbles): text input
-- [Lipgloss](https://github.com/charmbracelet/lipgloss): styling and adaptive colors
-- [pocketbook-cloud-client](https://github.com/micronull/pocketbook-cloud-client): API client
-
-## Disclaimer
-
-This is an unofficial tool. It is not affiliated with PocketBook. Use it at your own risk.
+Prebuilt release archives are published for Linux and macOS on amd64 and
+arm64, together with `.deb` and `.rpm` packages.
+
+## Quick start
+
+```sh
+colophon                    # open your local shelf
+colophon ~/Books            # open a folder as the shelf
+colophon book.epub          # open one file
+cat notes.md | colophon -   # read from standard input
+```
+
+At first start colophon shows your local shelf. Press `a` to add a folder of
+books. Press `tab` to switch between the local shelf, PocketBook Cloud and
+OPDS catalogs.
+
+The reader keeps your position in `~/.config/colophon/positions/`. Your
+bookmarks, highlights and notes live in `~/.local/share/colophon/memory/`.
+Both are keyed by the book's content hash, so a file keeps its memory when it
+moves or is renamed.
+
+### A reading session
+
+```text
+colophon ~/Books        → shelf, pick a book
+space                   → turn the page
+t                       → jump through the contents
+/                       → find a phrase, then ] and [ to step matches
+v                       → select text, then h to highlight or n for a note
+m                       → open the memory panel, enter to jump back
+y                       → copy the passage as Markdown
+B                       → drop a bookmark
+S                       → settings (themes, typography, sync, images)
+```
+
+Full key tables live in [docs/keybindings.md](docs/keybindings.md).
+
+## Reading experience
+
+| Area | What colophon does |
+|------|--------------------|
+| Typography | Headings, epigraphs, quotations, pull quotes, captions, attribution lines; justified body text; page and scroll modes |
+| Options | Hyphenation, first-line indent, chapter page breaks, page overlap, reading margins |
+| Images | Inline images and a viewer with zoom and pan, grayscale, captions or hidden modes, open original in system viewer |
+| Themes | `auto`, `dark`, `light`, `sepia`, and `terminal` (no forced colours, ANSI accents) |
+| Navigation | Table of contents, search, chapter stepping, history back (`backspace`), link picker |
+| Memory | Bookmarks, coloured highlights, notes, history, reading time and sessions |
+| Clipboard | OSC 52 copy of quotes or paragraphs as Markdown or plain text |
+| Dictionary | Selected words looked up with `sdcv` when installed |
+| Title | Tab/window title shows book, chapter and percent; `colophon title` prints the same for tmux |
+
+Supported formats and parser notes are in [docs/formats.md](docs/formats.md).
+PDF needs `pdftotext` (`poppler-utils`); CBR archives are not supported, use
+CBZ.
+
+## Memory, export and sync
+
+Bookmarks, highlights, notes and history belong to the book. The memory panel
+(`m`) lists them, jumps to them, edits notes, renames bookmarks, changes
+highlight colours and deletes entries.
+
+Export from the command line:
+
+```sh
+colophon export --format md          > quotes.md
+colophon export --format json        > memory.json
+colophon export --readwise --token "$READWISE_TOKEN"
+colophon export --format md --book <book-id>
+```
+
+Sync:
+
+- **PocketBook Cloud** is built in. Sign in from the cloud source (`tab`
+  from the shelf). The app renews its session in the background and syncs
+  reading positions.
+- **KOReader** progress sync uses the public `kosync` protocol:
+
+  ```sh
+  colophon kosync --url https://sync.koreader.rocks --user YOU --password PASS
+  ```
+
+  Then set the same server and account in KOReader's progress sync plugin.
+  Colophon identifies books with the same partial MD5 as KOReader.
+
+Details: [docs/memory.md](docs/memory.md), [docs/sync.md](docs/sync.md).
+
+## Library and catalogs
+
+```sh
+colophon catalogs list
+colophon catalogs add "Standard Ebooks" https://standardebooks.org/opds
+colophon catalogs remove https://standardebooks.org/opds
+```
+
+Project Gutenberg is configured out of the box. The OPDS browser (`tab` from
+the shelf) walks subfeeds, downloads EPUBs into your first library folder and
+opens them directly.
+
+## Omarchy and Linux desktops
+
+colophon fits Omarchy: it follows the terminal palette with the `terminal`
+theme, works over SSH and in tmux, and registers like any TUI:
+
+1. Install: `yay -S colophon-bin` or `go install github.com/aliefe04/colophon/cmd/colophon@latest`.
+2. Open the Omarchy menu (`Super + Space`) → **Install > TUI**.
+3. Name it `colophon`, command `colophon`, pick a window style and an icon.
+4. In settings (`S`) choose the `terminal` theme.
+
+See [docs/omarchy.md](docs/omarchy.md) and
+[packaging/omarchy/README.md](packaging/omarchy/README.md) for the packaging
+recipe and upstream submission path.
+
+## Command-line usage
+
+| Command | Purpose |
+|---------|---------|
+| `colophon` | Open the local shelf |
+| `colophon <file>` | Open one book |
+| `colophon <dir>` | Open a shelf at that directory |
+| `colophon -` | Read from stdin |
+| `colophon title` | Print the last book, chapter and percent |
+| `colophon export` | Export memory as Markdown, JSON or to Readwise |
+| `colophon kosync` | Configure KOReader progress sync |
+| `colophon catalogs` | Manage OPDS catalogs |
+| `colophon --version` | Print the version |
+
+See [docs/cli.md](docs/cli.md) for examples and flags.
+
+## How colophon compares
+
+| | colophon | bookokrat | epubworm | epy |
+|---|---|---|---|---|
+| Language | Go | Rust | C++ | Python |
+| EPUB | yes | yes | yes | yes |
+| Other formats | TXT, MD, HTML, FB2, CBZ, PDF* | PDF, DJVU | EPUB | MOBI, FB2, AZW3 |
+| Inline images | yes | yes | yes | no |
+| Search, TOC | yes | yes | search | TOC |
+| Bookmarks and highlights | yes | annotations | no | bookmarks |
+| Notes and export | Markdown, JSON, Readwise | Markdown | no | no |
+| Device sync | PocketBook Cloud, KOReader | no | no | no |
+| Local shelf with covers | yes | yes | no | no |
+| OPDS browser | yes | no | no | no |
+
+\* PDF needs `pdftotext`.
+
+## Configuration
+
+| Path | Contents |
+|------|----------|
+| `~/.config/colophon/config.json` | PocketBook Cloud session |
+| `~/.config/colophon/preferences.json` | Theme, typography, keys, image and reading options |
+| `~/.config/colophon/sync.json` | KOReader sync account |
+| `~/.config/colophon/catalogs.json` | OPDS catalogs |
+| `~/.config/colophon/positions/` | Reading positions per book |
+| `~/.local/share/colophon/memory/` | Bookmarks, highlights, notes, history, stats |
+| `~/.local/share/colophon/library/index.json` | Local shelf metadata cache and covers |
+| `~/.local/share/colophon/last.json` | Last read book for `colophon title` |
+
+Set `XDG_DATA_HOME` to move the data directory.
+
+## Development
+
+```sh
+git clone https://github.com/aliefe04/colophon.git
+cd colophon
+go test -race ./...
+go build -o colophon ./cmd/colophon
+```
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md), open an
+issue with the templates, or send a pull request with one focused change.
+See [CHANGELOG.md](CHANGELOG.md) for release notes.
+
+## Honest limits
+
+- PDF text extraction depends on `pdftotext`; layout fidelity varies.
+- CBR is not supported. Convert to CBZ.
+- Multi-column reading on very wide terminals is on the roadmap, not in v0.1.
+- Windows is not tested.
+
+## Design and brand
+
+The mark is a lowercase `c` with a terminal cursor in its opening. Brand files
+and guidelines live in [docs/brand/](docs/brand/README.md).
 
 ## License
 
-This repository has no LICENSE file yet.
+MIT. Copyright (c) 2026 Ali Efe Çakıcı.
