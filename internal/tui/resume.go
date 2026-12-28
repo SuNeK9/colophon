@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	pbc "github.com/micronull/pocketbook-cloud-client"
 
 	"github.com/aliefe04/colophon/internal/reader"
@@ -212,7 +212,7 @@ func (m resumeModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "up", "k":
 			m.choice = sourceCloud
@@ -241,7 +241,9 @@ func (m resumeModel) decide(cancelled bool) tea.Cmd {
 	}
 }
 
-func (m resumeModel) View() string {
+func (m resumeModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m resumeModel) render() string {
 	if tooSmall(m.width, m.height) {
 		return tooSmallView(m.width, m.height)
 	}

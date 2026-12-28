@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/aliefe04/colophon/internal/config"
 	"github.com/aliefe04/colophon/internal/reader"
-	tea "github.com/charmbracelet/bubbletea"
 )
 
 func knownPhoto(t *testing.T) reader.EmbeddedImage {
@@ -62,14 +62,14 @@ func TestGrayscaleAndCaptionsModesChangeVisibleImages(t *testing.T) {
 	p := config.DefaultPreferences()
 	p.ImageMode = "captions"
 	m.applyPreferences(p)
-	assertContains(t, m.View(), "Color photo")
-	assertNotContains(t, m.View(), "▀")
-	assertContains(t, m.View(), "AFTER_PHOTO")
+	assertContains(t, m.render(), "Color photo")
+	assertNotContains(t, m.render(), "▀")
+	assertContains(t, m.render(), "AFTER_PHOTO")
 	p.ImageMode = "hidden"
 	m.applyPreferences(p)
-	assertNotContains(t, m.View(), "Color photo")
-	assertContains(t, m.View(), "BEFORE_PHOTO")
-	assertContains(t, m.View(), "AFTER_PHOTO")
+	assertNotContains(t, m.render(), "Color photo")
+	assertContains(t, m.render(), "BEFORE_PHOTO")
+	assertContains(t, m.render(), "AFTER_PHOTO")
 }
 func TestImageFlowKeepsFollowingTextAndNativeLocation(t *testing.T) {
 	m := photoReader(t)
@@ -81,7 +81,7 @@ func TestImageFlowKeepsFollowingTextAndNativeLocation(t *testing.T) {
 	m.goToChapterStart()
 	var foundAfter bool
 	for range 20 {
-		if strings.Contains(m.View(), "AFTER_PHOTO") {
+		if strings.Contains(m.render(), "AFTER_PHOTO") {
 			foundAfter = true
 		}
 		before := m.rowIndex()
@@ -107,19 +107,19 @@ func TestImageViewerZoomPanAndCloseKeepReadingPlace(t *testing.T) {
 	for _, size := range [][2]int{{20, 8}, {40, 14}, {80, 24}} {
 		next, _ = m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		m = next.(readerModel)
-		assertFits(t, m.View(), size[0], size[1])
-		assertContains(t, m.View(), "esc")
-		assertContains(t, m.View(), "zoom")
-		assertContains(t, m.View(), "n/p")
+		assertFits(t, m.render(), size[0], size[1])
+		assertContains(t, m.render(), "esc")
+		assertContains(t, m.render(), "zoom")
+		assertContains(t, m.render(), "n/p")
 	}
 	next, _ = m.Update(runeKey("+"))
 	m = next.(readerModel)
 	if m.imageZoom <= 1 {
 		t.Fatal("zoom did not change image scale")
 	}
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRight})
+	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyRight})
 	m = next.(readerModel)
-	assertFits(t, m.View(), 80, 24)
+	assertFits(t, m.render(), 80, 24)
 	next, cmd := m.Update(runeKey("q"))
 	m = next.(readerModel)
 	if cmd != nil || m.showImage || m.chapterIdx != chapter || m.lineOffset != line || m.withinLineOffset != offset || m.withinLinePart != part {
@@ -154,14 +154,14 @@ func TestUntitledLeadingPhotosShowAtChapterStart(t *testing.T) {
 		{Lines: []string{"SECOND_CHAPTER"}, Images: []reader.EmbeddedImage{photo}},
 	}}
 	m := newReaderModel(content, "leading", "Photos", nil, 40, 14)
-	assertContains(t, m.View(), "▀")
+	assertContains(t, m.render(), "▀")
 	m.nextChapter()
-	assertContains(t, m.View(), "▀")
+	assertContains(t, m.render(), "▀")
 	m.scrollDown(3)
 	m.goToChapterStart()
-	assertContains(t, m.View(), "▀")
+	assertContains(t, m.render(), "▀")
 	m.prevChapter()
-	assertContains(t, m.View(), "▀")
+	assertContains(t, m.render(), "▀")
 }
 
 func TestViewerMouseWheelDoesNotMoveHiddenReadingPosition(t *testing.T) {
@@ -171,7 +171,7 @@ func TestViewerMouseWheelDoesNotMoveHiddenReadingPosition(t *testing.T) {
 	m.applyPreferences(p)
 	m.openImage()
 	chapter, line, offset, part := m.chapterIdx, m.lineOffset, m.withinLineOffset, m.withinLinePart
-	next, _ := m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown})
+	next, _ := m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
 	m = next.(readerModel)
 	if m.chapterIdx != chapter || m.lineOffset != line || m.withinLineOffset != offset || m.withinLinePart != part {
 		t.Fatal("viewing a photo with the wheel moved the hidden book position")

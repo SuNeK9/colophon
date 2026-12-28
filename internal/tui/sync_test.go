@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	pbc "github.com/micronull/pocketbook-cloud-client"
 
 	"github.com/aliefe04/colophon/internal/api"
@@ -259,7 +259,7 @@ func TestOpeningKeepsTheLastKnownPositionWhenCloudIsUnreachable(t *testing.T) {
 	if got := readerOf(app).chapterIdx; got != 11 {
 		t.Fatalf("chapter = %d, want the last known Cloud chapter 11", got)
 	}
-	assertContains(t, app.View(), "Cloud unavailable")
+	assertContains(t, app.render(), "Cloud unavailable")
 }
 
 func TestLeavingSavesLocallyThenSendsAndConfirmsCloud(t *testing.T) {
@@ -287,7 +287,7 @@ func TestLeavingSavesLocallyThenSendsAndConfirmsCloud(t *testing.T) {
 	if err != nil || saved == nil || saved.ChapterIndex != 10 {
 		t.Fatalf("local save = %+v, %v; want chapter index 10", saved, err)
 	}
-	assertContains(t, app.View(), "Synced to Cloud")
+	assertContains(t, app.render(), "Synced to Cloud")
 	if got := app.library.(libraryModel).fetched[0].ReadPercent; got != post.offs {
 		t.Fatalf("library progress = %d%%, want the confirmed %d%%", got, post.offs)
 	}
@@ -331,7 +331,7 @@ func TestRemoteChangeAfterOpenPreventsOverwriteUntilChosen(t *testing.T) {
 	if readerOf(app).phase != phaseConflict {
 		t.Fatalf("phase = %v, want the conflict prompt", readerOf(app).phase)
 	}
-	assertContains(t, app.View(), "Cloud now holds 5%")
+	assertContains(t, app.render(), "Cloud now holds 5%")
 
 	_, cmd = app.Update(runeKey("o"))
 	drive(app, cmd)
@@ -367,7 +367,7 @@ func TestOverwriteRechecksCloudBeforeSending(t *testing.T) {
 	if readerOf(app).phase != phaseConflict {
 		t.Fatalf("phase = %v, want the conflict prompt again", readerOf(app).phase)
 	}
-	assertContains(t, app.View(), "Cloud now holds 9%")
+	assertContains(t, app.render(), "Cloud now holds 9%")
 }
 
 func TestConflictActionsStayVisibleAtMinimumSize(t *testing.T) {
@@ -381,9 +381,9 @@ func TestConflictActionsStayVisibleAtMinimumSize(t *testing.T) {
 	drive(app, cmd)
 
 	app.Update(tea.WindowSizeMsg{Width: 20, Height: 8})
-	assertFits(t, app.View(), 20, 8)
+	assertFits(t, app.render(), 20, 8)
 	for _, action := range []string{"o send", "c load", "l local", "↵ read"} {
-		assertContains(t, app.View(), action)
+		assertContains(t, app.render(), action)
 	}
 }
 
@@ -399,9 +399,9 @@ func TestFailureActionsStayVisibleAtMinimumSize(t *testing.T) {
 	drive(app, cmd)
 
 	app.Update(tea.WindowSizeMsg{Width: 20, Height: 8})
-	assertFits(t, app.View(), 20, 8)
+	assertFits(t, app.render(), 20, 8)
 	for _, action := range []string{"Sync failed", "r retry", "l local", "↵ keep"} {
-		assertContains(t, app.View(), action)
+		assertContains(t, app.render(), action)
 	}
 }
 
@@ -444,7 +444,7 @@ func TestCloudFailureKeepsLocalSaveAndRetryConfirms(t *testing.T) {
 	if app.screen != screenReader || readerOf(app).phase != phaseFailed {
 		t.Fatalf("screen = %v phase = %v after a failed write, want reader with the failure prompt", app.screen, readerOf(app).phase)
 	}
-	assertContains(t, app.View(), "Cloud sync failed")
+	assertContains(t, app.render(), "Cloud sync failed")
 	saved, err := reader.LoadPosition(book.FastHash)
 	if err != nil || saved == nil || saved.ChapterIndex != 10 {
 		t.Fatalf("local save = %+v, %v; want the place kept after the failed sync", saved, err)
@@ -481,7 +481,7 @@ func TestLeavingLocalOnlyAfterCloudFailureDoesNotRetry(t *testing.T) {
 	if cloud.postCount() != 1 {
 		t.Fatalf("writes = %d, want only the failed attempt", cloud.postCount())
 	}
-	assertContains(t, app.View(), "Saved on this device only")
+	assertContains(t, app.render(), "Saved on this device only")
 }
 
 func TestReadBackMismatchIsNotReportedAsSynced(t *testing.T) {
@@ -499,7 +499,7 @@ func TestReadBackMismatchIsNotReportedAsSynced(t *testing.T) {
 		t.Fatalf("screen = %v phase = %v after a write Cloud did not keep, want reader with the failure prompt",
 			app.screen, readerOf(app).phase)
 	}
-	assertNotContains(t, app.View(), "Synced to Cloud")
+	assertNotContains(t, app.render(), "Synced to Cloud")
 }
 
 func TestChosenLocalBackwardPositionIsSynced(t *testing.T) {
@@ -548,7 +548,7 @@ func TestTXTBooksStayLocal(t *testing.T) {
 	if cloud.postCount() != 0 {
 		t.Fatalf("writes = %d for a TXT book, want none", cloud.postCount())
 	}
-	assertContains(t, app.View(), "Saved on this device only")
+	assertContains(t, app.render(), "Saved on this device only")
 }
 
 func TestApproximateStartIsNotWrittenWhenUnmoved(t *testing.T) {
@@ -566,7 +566,7 @@ func TestApproximateStartIsNotWrittenWhenUnmoved(t *testing.T) {
 	if cloud.postCount() != 0 {
 		t.Fatalf("writes = %d for an unmoved approximate start, want none", cloud.postCount())
 	}
-	assertContains(t, app.View(), "not located exactly")
+	assertContains(t, app.render(), "not located exactly")
 }
 
 // exactPointer and exactPointerPb are a native bookmark with a character offset,
@@ -652,7 +652,7 @@ func TestPointerPbChangeWhileOpenIsAConflict(t *testing.T) {
 	if readerOf(app).phase != phaseConflict {
 		t.Fatalf("phase = %v, want the conflict prompt", readerOf(app).phase)
 	}
-	assertContains(t, app.View(), "Cloud now holds 81%")
+	assertContains(t, app.render(), "Cloud now holds 81%")
 }
 
 func TestMovedReaderDetectsPointerPbChangeWithoutWriting(t *testing.T) {
@@ -681,7 +681,7 @@ func TestMovedReaderDetectsPointerPbChangeWithoutWriting(t *testing.T) {
 	if c := readerOf(app).conflict; c == nil || c.pointerPb != remotePointerPb || c.percent != seed.Percent {
 		t.Fatalf("conflict = %+v, want the full Cloud state with the new pointer_pb", c)
 	}
-	assertContains(t, app.View(), "Cloud now holds 81%")
+	assertContains(t, app.render(), "Cloud now holds 81%")
 
 	// Choosing to overwrite still sends the moved place, once.
 	_, cmd = app.Update(runeKey("o"))
@@ -725,7 +725,7 @@ func TestStaleOverwriteRefusesLaterPointerPbChange(t *testing.T) {
 	want := seed
 	want.PointerPb = laterPointerPb
 	assertCloudHolds(t, cloud, want)
-	assertContains(t, app.View(), "Cloud now holds 81%")
+	assertContains(t, app.render(), "Cloud now holds 81%")
 }
 
 func TestMatchingLocalSaveKeepsTheCloudBookmark(t *testing.T) {

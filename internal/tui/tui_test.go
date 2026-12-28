@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	pbc "github.com/micronull/pocketbook-cloud-client"
 
@@ -27,18 +27,18 @@ func isolateHome(t *testing.T) string {
 	return home
 }
 
-func runeKey(s string) tea.KeyMsg {
-	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
+func runeKey(s string) tea.KeyPressMsg {
+	return tea.KeyPressMsg{Code: []rune(s)[0], Text: s}
 }
 
-func pasteKey(s string) tea.KeyMsg {
-	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s), Paste: true}
+func pasteKey(s string) tea.PasteMsg {
+	return tea.PasteMsg{Content: s}
 }
 
 var (
-	backspaceKey = tea.KeyMsg{Type: tea.KeyBackspace}
-	enterKey     = tea.KeyMsg{Type: tea.KeyEnter}
-	downKey      = tea.KeyMsg{Type: tea.KeyDown}
+	backspaceKey = tea.KeyPressMsg{Code: tea.KeyBackspace}
+	enterKey     = tea.KeyPressMsg{Code: tea.KeyEnter}
+	downKey      = tea.KeyPressMsg{Code: tea.KeyDown}
 )
 
 // send delivers messages in order. Returned commands are not run, so no
@@ -128,25 +128,25 @@ func TestLibraryFilterEditsWholeUnicodeCharacters(t *testing.T) {
 	).(libraryModel)
 
 	m = send(m, runeKey("/"), runeKey("ü")).(libraryModel)
-	assertContains(t, m.View(), "Über Wald")
-	assertNotContains(t, m.View(), "Dune")
+	assertContains(t, m.render(), "Über Wald")
+	assertNotContains(t, m.render(), "Dune")
 
 	m = send(m, runeKey("x")).(libraryModel)
-	assertNotContains(t, m.View(), "Über Wald")
-	assertNotContains(t, m.View(), "Dune")
-	assertNotContains(t, m.View(), "Ärger")
+	assertNotContains(t, m.render(), "Über Wald")
+	assertNotContains(t, m.render(), "Dune")
+	assertNotContains(t, m.render(), "Ärger")
 
 	// Backspace removes the whole "x", and then the whole two-byte "ü".
 	m = send(m, backspaceKey).(libraryModel)
-	assertContains(t, m.View(), "Über Wald")
+	assertContains(t, m.render(), "Über Wald")
 	m = send(m, backspaceKey).(libraryModel)
-	assertContains(t, m.View(), "Dune")
-	assertContains(t, m.View(), "Ärger")
+	assertContains(t, m.render(), "Dune")
+	assertContains(t, m.render(), "Ärger")
 
 	// Pasted text goes into the filter as well.
 	m = send(m, pasteKey("wald")).(libraryModel)
-	assertContains(t, m.View(), "Über Wald")
-	assertNotContains(t, m.View(), "Dune")
+	assertContains(t, m.render(), "Über Wald")
+	assertNotContains(t, m.render(), "Dune")
 }
 
 func TestLibraryFilterSurvivesRefresh(t *testing.T) {
@@ -160,9 +160,9 @@ func TestLibraryFilterSurvivesRefresh(t *testing.T) {
 		booksLoadedMsg{books: pbc.Books{Books: testBooks("Über Wald", "Dune", "Wald Notes")}},
 	).(libraryModel)
 
-	assertContains(t, m.View(), "Wald Notes")
-	assertContains(t, m.View(), "Über Wald")
-	assertNotContains(t, m.View(), "Dune")
+	assertContains(t, m.render(), "Wald Notes")
+	assertContains(t, m.render(), "Über Wald")
+	assertNotContains(t, m.render(), "Dune")
 }
 
 func TestLibrarySelectionStaysVisibleAfterResize(t *testing.T) {
@@ -179,12 +179,12 @@ func TestLibrarySelectionStaysVisibleAfterResize(t *testing.T) {
 	for range 20 {
 		m = send(m, downKey).(libraryModel)
 	}
-	assertSelected(t, m.View(), "Book 20")
+	assertSelected(t, m.render(), "Book 20")
 
 	for _, size := range []struct{ w, h int }{{40, 8}, {40, 14}, {80, 24}} {
 		m = send(m, tea.WindowSizeMsg{Width: size.w, Height: size.h}).(libraryModel)
-		assertSelected(t, m.View(), "Book 20")
-		assertFits(t, m.View(), size.w, size.h)
+		assertSelected(t, m.render(), "Book 20")
+		assertFits(t, m.render(), size.w, size.h)
 	}
 }
 
@@ -201,7 +201,7 @@ func TestScreensFitTerminalAcrossTransitions(t *testing.T) {
 			}
 			app.Update(tea.WindowSizeMsg{Width: size.w, Height: size.h})
 
-			assertFits(t, app.View(), size.w, size.h)
+			assertFits(t, app.render(), size.w, size.h)
 
 			long := []pbc.Book{
 				{
@@ -222,21 +222,21 @@ func TestScreensFitTerminalAcrossTransitions(t *testing.T) {
 				},
 			}
 			app.Update(booksLoadedMsg{books: pbc.Books{Books: long}})
-			assertFits(t, app.View(), size.w, size.h)
+			assertFits(t, app.render(), size.w, size.h)
 
 			// A new screen must lay out at the current size without a resize event.
 			app.Update(ShowDetailMsg{Book: long[0]})
-			assertFits(t, app.View(), size.w, size.h)
+			assertFits(t, app.render(), size.w, size.h)
 
 			app.Update(BackToLibraryMsg{})
 			app.Update(OpenBookMsg{Content: testContent(), BookHash: "hash-open", BookTitle: long[0].Title})
-			assertFits(t, app.View(), size.w, size.h)
+			assertFits(t, app.render(), size.w, size.h)
 			if app.screen != screenReader {
 				t.Fatalf("screen = %v after a successful open, want reader", app.screen)
 			}
 
 			app.Update(UnauthorizedMsg{})
-			assertFits(t, app.View(), size.w, size.h)
+			assertFits(t, app.render(), size.w, size.h)
 			if app.screen != screenLogin {
 				t.Fatalf("screen = %v after an unauthorized response, want login", app.screen)
 			}
@@ -248,10 +248,10 @@ func TestScreensFitTerminalAcrossTransitions(t *testing.T) {
 				{Name: "Fourth", Alias: "d"},
 				{Name: "Fifth", Alias: "e"},
 			}})
-			assertFits(t, app.View(), size.w, size.h)
+			assertFits(t, app.render(), size.w, size.h)
 
 			app.Update(loginErrMsg{err: errors.New("the provider rejected the request because the account is locked and a long explanation follows")})
-			assertFits(t, app.View(), size.w, size.h)
+			assertFits(t, app.render(), size.w, size.h)
 		})
 	}
 }
@@ -282,23 +282,23 @@ func TestFailedOpenWaitsForTheLibraryWhileDetailsAreShown(t *testing.T) {
 	if app.screen != screenDetail {
 		t.Fatalf("screen = %v after opening details, want details", app.screen)
 	}
-	before := app.View()
+	before := app.render()
 
 	runCmd(app, openCmd)
 	if app.screen != screenDetail {
 		t.Fatalf("screen = %v after a failed open from the library, want details", app.screen)
 	}
-	if after := app.View(); after != before {
+	if after := app.render(); after != before {
 		t.Fatalf("details changed when a library open failed:\n%s", ansi.Strip(after))
 	}
 
-	_, backCmd := app.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	_, backCmd := app.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	runCmd(app, backCmd)
 	if app.screen != screenLibrary {
 		t.Fatalf("screen = %v after going back, want library", app.screen)
 	}
-	assertContains(t, app.View(), "unsupported format: pdf")
-	assertFits(t, app.View(), 40, 14)
+	assertContains(t, app.render(), "unsupported format: pdf")
+	assertFits(t, app.render(), 40, 14)
 }
 
 func TestFailedOpenFromDetailsShowsOnThatDetailsScreen(t *testing.T) {
@@ -311,8 +311,8 @@ func TestFailedOpenFromDetailsShowsOnThatDetailsScreen(t *testing.T) {
 	if app.screen != screenDetail {
 		t.Fatalf("screen = %v after a failed open from details, want details", app.screen)
 	}
-	assertContains(t, app.View(), "unsupported format: pdf")
-	assertFits(t, app.View(), 40, 14)
+	assertContains(t, app.render(), "unsupported format: pdf")
+	assertFits(t, app.render(), 40, 14)
 }
 
 func TestFailedOpenIsNotShownOnAnotherBooksDetails(t *testing.T) {
@@ -321,7 +321,7 @@ func TestFailedOpenIsNotShownOnAnotherBooksDetails(t *testing.T) {
 	_, showCmd := app.Update(enterKey)
 	runCmd(app, showCmd)
 	_, openCmd := app.Update(runeKey("r"))
-	_, backCmd := app.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	_, backCmd := app.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	runCmd(app, backCmd)
 	app.Update(downKey)
 	_, showCmd = app.Update(enterKey)
@@ -332,9 +332,9 @@ func TestFailedOpenIsNotShownOnAnotherBooksDetails(t *testing.T) {
 	if app.screen != screenDetail {
 		t.Fatalf("screen = %v after a late failed open, want details", app.screen)
 	}
-	assertContains(t, app.View(), "Dune")
-	assertNotContains(t, app.View(), "unsupported format")
-	assertFits(t, app.View(), 40, 14)
+	assertContains(t, app.render(), "Dune")
+	assertNotContains(t, app.render(), "unsupported format")
+	assertFits(t, app.render(), 40, 14)
 }
 
 func TestReaderStaysOpenWhenPositionSaveFails(t *testing.T) {
@@ -373,7 +373,7 @@ func TestReaderStaysOpenWhenPositionSaveFails(t *testing.T) {
 	if app.screen != screenReader {
 		t.Fatalf("screen = %v after a failed save, want reader", app.screen)
 	}
-	assertContains(t, app.View(), blocker)
+	assertContains(t, app.render(), blocker)
 
 	if err := os.Remove(blocker); err != nil {
 		t.Fatalf("remove blocker: %v", err)
@@ -473,28 +473,28 @@ func TestDetailMetadataScrollsIntoViewInShortTerminal(t *testing.T) {
 	m := send(newDetailModel(book, api.New(), &config.Config{Token: "token"}),
 		tea.WindowSizeMsg{Width: 40, Height: 14},
 	).(detailModel)
-	assertFits(t, m.View(), 40, 14)
-	assertNotContains(t, m.View(), "Lektorat Press")
+	assertFits(t, m.render(), 40, 14)
+	assertNotContains(t, m.render(), "Lektorat Press")
 
 	for range 10 {
 		m = send(m, downKey).(detailModel)
 	}
-	assertContains(t, m.View(), "Lektorat Press")
-	assertContains(t, m.View(), "9783161484100")
-	assertContains(t, m.View(), "2024")
-	assertFits(t, m.View(), 40, 14)
+	assertContains(t, m.render(), "Lektorat Press")
+	assertContains(t, m.render(), "9783161484100")
+	assertContains(t, m.render(), "2024")
+	assertFits(t, m.render(), 40, 14)
 
-	m = send(m, tea.KeyMsg{Type: tea.KeyPgUp}).(detailModel)
-	assertContains(t, m.View(), "Dune")
-	assertNotContains(t, m.View(), "Lektorat Press")
-	assertFits(t, m.View(), 40, 14)
+	m = send(m, tea.KeyPressMsg{Code: tea.KeyPgUp}).(detailModel)
+	assertContains(t, m.render(), "Dune")
+	assertNotContains(t, m.render(), "Lektorat Press")
+	assertFits(t, m.render(), 40, 14)
 
 	// A taller terminal leaves no room to scroll, so the offset must clamp to the top.
 	for range 10 {
 		m = send(m, runeKey("j")).(detailModel)
 	}
 	m = send(m, tea.WindowSizeMsg{Width: 40, Height: 24}).(detailModel)
-	assertContains(t, m.View(), "Dune")
-	assertContains(t, m.View(), "Lektorat Press")
-	assertFits(t, m.View(), 40, 24)
+	assertContains(t, m.render(), "Dune")
+	assertContains(t, m.render(), "Lektorat Press")
+	assertFits(t, m.render(), 40, 24)
 }

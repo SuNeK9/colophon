@@ -6,7 +6,7 @@ import (
 
 	pbc "github.com/micronull/pocketbook-cloud-client"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/aliefe04/colophon/internal/config"
 )
@@ -22,7 +22,7 @@ func TestCachedProvidersSkipTheServerWait(t *testing.T) {
 	if m.state != loginStateProvider || len(m.providers) != 1 || cmd != nil {
 		t.Fatalf("state = %v, providers = %d, cmd = %v", m.state, len(m.providers), cmd)
 	}
-	assertContains(t, m.View(), "PocketBook")
+	assertContains(t, m.render(), "PocketBook")
 }
 
 func TestPrefetchDuringTypingStartsOneLookupPerEmail(t *testing.T) {
@@ -64,7 +64,7 @@ func TestEscapeCancelsAProviderLookupWithoutQuitting(t *testing.T) {
 	cancelled := false
 	m.cancel = func() { cancelled = true }
 
-	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m = next.(loginModel)
 	if !cancelled || m.state != loginStateEmail || cmd == nil {
 		t.Fatalf("cancel = %v, state = %v, cmd = %v", cancelled, m.state, cmd)
@@ -76,7 +76,7 @@ func TestSlowLookupShowsElapsedSecondsAndACancelHint(t *testing.T) {
 	m.width, m.height = 40, 14
 	m.state = loginStateLoading
 	m.started = time.Now().Add(-6 * time.Second)
-	view := m.View()
+	view := m.render()
 	assertContains(t, view, "6s")
 	assertContains(t, view, "esc")
 }
@@ -102,7 +102,7 @@ func TestSavedProviderSkipsTheProviderWait(t *testing.T) {
 	if cmd == nil || m.inflight != "reader@example.com" {
 		t.Fatalf("cmd = %v, inflight = %q, want a background refresh", cmd, m.inflight)
 	}
-	assertContains(t, m.View(), "PocketBook")
+	assertContains(t, m.render(), "PocketBook")
 }
 
 func TestSavedProviderWithoutANameShowsTheAlias(t *testing.T) {
@@ -125,7 +125,7 @@ func TestProviderStepSaysItIsCheckingServers(t *testing.T) {
 	m = next.(loginModel)
 	for _, size := range [][2]int{{20, 8}, {40, 14}, {60, 20}} {
 		m.width, m.height = size[0], size[1]
-		view := m.View()
+		view := m.render()
 		assertFits(t, view, size[0], size[1])
 		assertContains(t, view, "Checking")
 	}
@@ -135,7 +135,7 @@ func TestProviderStepSaysItIsCheckingServers(t *testing.T) {
 		{Alias: "pocketbook", Name: "PocketBook", ShopID: "1"},
 	}})
 	m = next.(loginModel)
-	assertNotContains(t, m.View(), "Checking available servers")
+	assertNotContains(t, m.render(), "Checking available servers")
 }
 
 func TestProviderRefreshKeepsTheSelection(t *testing.T) {
@@ -168,7 +168,7 @@ func TestProviderRefreshDropsAStaleSavedProvider(t *testing.T) {
 	if len(m.providers) != 1 || m.selected != 0 || m.providers[0].Alias != "other" {
 		t.Fatalf("providers = %+v, selected = %d", m.providers, m.selected)
 	}
-	assertContains(t, m.View(), "Other Store")
+	assertContains(t, m.render(), "Other Store")
 }
 
 func TestProviderRefreshDoesNotDisturbThePasswordStep(t *testing.T) {

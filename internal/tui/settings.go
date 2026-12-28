@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/aliefe04/colophon/internal/config"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 )
 
 type settingOption struct {
@@ -184,7 +184,12 @@ func (m settingsModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-	case tea.KeyMsg:
+	case tea.PasteMsg:
+		if m.recording {
+			m.err = fmt.Errorf("press one key, not pasted text")
+		}
+		return m, nil
+	case tea.KeyPressMsg:
 		key := msg.String()
 		if key == "ctrl+c" {
 			return m, tea.Quit
@@ -192,10 +197,6 @@ func (m settingsModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.recording {
 			if key == "esc" {
 				m.recording = false
-				return m, nil
-			}
-			if msg.Paste {
-				m.err = fmt.Errorf("press one key, not pasted text")
 				return m, nil
 			}
 			candidate := m.draft
@@ -275,7 +276,9 @@ func (m settingsModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	return m, nil
 }
-func (m settingsModel) View() string {
+func (m settingsModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m settingsModel) render() string {
 	w, h := termSize(m.width, m.height)
 	if tooSmall(w, h) {
 		return tooSmallView(w, h)
@@ -320,12 +323,6 @@ func (a *App) preferences() config.Preferences {
 		return config.DefaultPreferences()
 	}
 	return a.prefs
-}
-func mouseCommand(enabled bool) tea.Cmd {
-	if enabled {
-		return tea.EnableMouseCellMotion
-	}
-	return tea.DisableMouse
 }
 func (a *App) applyPreferences(p config.Preferences) {
 	a.prefs = p

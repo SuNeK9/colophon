@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 	"github.com/micronull/pocketbook-cloud-client"
 
 	"github.com/aliefe04/colophon/internal/api"
@@ -72,13 +72,19 @@ func newLoginModel(client *api.Client, cfg *config.Config) loginModel {
 	m.emailInput = textinput.New()
 	m.emailInput.Placeholder = "your@email.com"
 	m.emailInput.Focus()
-	m.emailInput.PromptStyle = accentStyle
+	emailStyles := m.emailInput.Styles()
+	emailStyles.Focused.Prompt = accentStyle
+	emailStyles.Blurred.Prompt = accentStyle
+	m.emailInput.SetStyles(emailStyles)
 
 	m.passInput = textinput.New()
 	m.passInput.Placeholder = "password"
 	m.passInput.EchoMode = textinput.EchoPassword
 	m.passInput.EchoCharacter = '•'
-	m.passInput.PromptStyle = accentStyle
+	passStyles := m.passInput.Styles()
+	passStyles.Focused.Prompt = accentStyle
+	passStyles.Blurred.Prompt = accentStyle
+	m.passInput.SetStyles(passStyles)
 
 	m.resizeInputs()
 	return m
@@ -93,8 +99,8 @@ func (m loginModel) Init() tea.Cmd {
 func (m *loginModel) resizeInputs() {
 	w, _ := termSize(m.width, m.height)
 	inputWidth := min(max(w-6, 10), 50)
-	m.emailInput.Width = inputWidth
-	m.passInput.Width = inputWidth
+	m.emailInput.SetWidth(inputWidth)
+	m.passInput.SetWidth(inputWidth)
 }
 
 type providersMsg struct {
@@ -123,7 +129,7 @@ func (m loginModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.resizeInputs()
 		return m, nil
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "ctrl+c", "esc":
 			if m.state == loginStateLoading {
@@ -219,7 +225,14 @@ func (m loginModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	if m.state == loginStateEmail {
 		m.emailInput, cmd = m.emailInput.Update(msg)
-		if key, ok := msg.(tea.KeyMsg); ok && key.Type == tea.KeyRunes {
+		typed := false
+		switch msg := msg.(type) {
+		case tea.KeyPressMsg:
+			typed = msg.Text != ""
+		case tea.PasteMsg:
+			typed = true
+		}
+		if typed {
 			// The provider lookup takes seconds on the server, so it starts as
 			// soon as typing pauses instead of on the next Enter.
 			email := strings.TrimSpace(m.emailInput.Value())
@@ -368,7 +381,9 @@ func (m loginModel) handleEnter() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m loginModel) View() string {
+func (m loginModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m loginModel) render() string {
 	if tooSmall(m.width, m.height) {
 		return tooSmallView(m.width, m.height)
 	}

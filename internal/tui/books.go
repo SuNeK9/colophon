@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	pbc "github.com/micronull/pocketbook-cloud-client"
 
 	"github.com/aliefe04/colophon/internal/api"

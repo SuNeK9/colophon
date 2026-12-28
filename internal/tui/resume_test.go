@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	pbc "github.com/micronull/pocketbook-cloud-client"
 
 	"github.com/aliefe04/colophon/internal/api"
@@ -178,7 +178,7 @@ func TestLibraryOrdersByRecentReadingNotAPIOrder(t *testing.T) {
 		booksLoadedMsg{books: pbc.Books{Books: books}},
 	).(libraryModel)
 
-	assertRowOrder(t, m.View(), "Older read", "Latest read", "Never opened", "Fresh upload")
+	assertRowOrder(t, m.render(), "Older read", "Latest read", "Never opened", "Fresh upload")
 }
 
 func TestRefreshKeepsSelectedBook(t *testing.T) {
@@ -188,11 +188,11 @@ func TestRefreshKeepsSelectedBook(t *testing.T) {
 		booksLoadedMsg{books: pbc.Books{Books: testBooks("Alpha", "Beta", "Gamma")}},
 		downKey,
 	).(libraryModel)
-	assertSelected(t, m.View(), "Beta")
+	assertSelected(t, m.render(), "Beta")
 
 	// A new book at the top moves Beta down; the selection must follow it.
 	m = send(m, booksLoadedMsg{books: pbc.Books{Books: testBooks("New", "Alpha", "Beta", "Gamma")}}).(libraryModel)
-	assertSelected(t, m.View(), "Beta")
+	assertSelected(t, m.render(), "Beta")
 }
 
 func TestReturningFromReaderReordersAfterLocalSave(t *testing.T) {
@@ -202,13 +202,13 @@ func TestReturningFromReaderReordersAfterLocalSave(t *testing.T) {
 		booksLoadedMsg{books: pbc.Books{Books: testBooks("Alpha", "Beta")}},
 		downKey,
 	).(libraryModel)
-	assertRowOrder(t, m.View(), "Alpha", "Beta")
+	assertRowOrder(t, m.render(), "Alpha", "Beta")
 
 	saveLocal(t, reader.Position{BookHash: "hash-Beta", ChapterIndex: 0, LineOffset: 1, Percent: 10}, utcTime("2026-10-08T01:00:00Z"))
 	m = send(m, BackToLibraryMsg{}).(libraryModel)
 
-	assertRowOrder(t, m.View(), "Beta", "Alpha")
-	assertSelected(t, m.View(), "Beta")
+	assertRowOrder(t, m.render(), "Beta", "Alpha")
+	assertSelected(t, m.render(), "Beta")
 }
 
 func TestCloudBookmarkOpensAtContainingParagraph(t *testing.T) {
@@ -225,9 +225,9 @@ func TestCloudBookmarkOpensAtContainingParagraph(t *testing.T) {
 	if app.screen != screenReader {
 		t.Fatalf("screen = %v with no local save, want reader", app.screen)
 	}
-	assertContains(t, app.View(), "Ch 12/12")
-	assertContains(t, app.View(), "Paragraph 12.")
-	assertFits(t, app.View(), 120, 24)
+	assertContains(t, app.render(), "Ch 12/12")
+	assertContains(t, app.render(), "Paragraph 12.")
+	assertFits(t, app.render(), 120, 24)
 }
 
 func TestCloudBookmarkFallbacks(t *testing.T) {
@@ -260,7 +260,7 @@ func TestCloudBookmarkFallbacks(t *testing.T) {
 			if app.screen != screenReader {
 				t.Fatalf("screen = %v, want reader", app.screen)
 			}
-			assertContains(t, app.View(), tc.want)
+			assertContains(t, app.render(), tc.want)
 		})
 	}
 }
@@ -281,9 +281,9 @@ func TestDifferingPositionsAskWithCloudSelected(t *testing.T) {
 	if app.screen != screenResume {
 		t.Fatalf("screen = %v with differing positions, want the source choice", app.screen)
 	}
-	assertContains(t, app.View(), "31%")
-	assertContains(t, app.View(), "7%")
-	assertSelected(t, app.View(), "Cloud")
+	assertContains(t, app.render(), "31%")
+	assertContains(t, app.render(), "7%")
+	assertSelected(t, app.render(), "Cloud")
 
 	// Enter opens the selected Cloud position.
 	_, cmd := app.Update(enterKey)
@@ -291,7 +291,7 @@ func TestDifferingPositionsAskWithCloudSelected(t *testing.T) {
 	if app.screen != screenReader {
 		t.Fatalf("screen = %v after choosing Cloud, want reader", app.screen)
 	}
-	assertContains(t, app.View(), "Paragraph 12.")
+	assertContains(t, app.render(), "Paragraph 12.")
 
 	after, err := os.ReadFile(path)
 	if err != nil {
@@ -318,8 +318,8 @@ func TestChoosingLocalKeepsBackwardsReading(t *testing.T) {
 	if app.screen != screenReader {
 		t.Fatalf("screen = %v after choosing local, want reader", app.screen)
 	}
-	assertContains(t, app.View(), "Ch 1/12")
-	assertNotContains(t, app.View(), "Paragraph 12.")
+	assertContains(t, app.render(), "Ch 1/12")
+	assertNotContains(t, app.render(), "Paragraph 12.")
 }
 
 func TestCancellingTheChoiceOpensNothingAndReturnsToOrigin(t *testing.T) {
@@ -337,7 +337,7 @@ func TestCancellingTheChoiceOpensNothingAndReturnsToOrigin(t *testing.T) {
 		app := newTestApp(t)
 		app.Update(msg)
 
-		_, cmd := app.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		_, cmd := app.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		runCmd(app, cmd)
 		if app.screen != screenLibrary {
 			t.Fatalf("screen = %v after cancelling from the library, want library", app.screen)
@@ -351,7 +351,7 @@ func TestCancellingTheChoiceOpensNothingAndReturnsToOrigin(t *testing.T) {
 		app.Update(ShowDetailMsg{Book: book})
 		app.Update(msg)
 
-		_, cmd := app.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		_, cmd := app.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		runCmd(app, cmd)
 		if app.screen != screenDetail {
 			t.Fatalf("screen = %v after cancelling from details, want details", app.screen)

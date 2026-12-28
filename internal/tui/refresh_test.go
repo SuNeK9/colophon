@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // shortCloudTimeout is the deadline for a Cloud read against a stalled fixture.
@@ -52,7 +52,7 @@ func TestCachedBookOpensWhileCloudReadStalls(t *testing.T) {
 	if refresh == nil {
 		t.Fatal("the reader did not start a Cloud check")
 	}
-	assertContains(t, app.View(), "Checking Cloud")
+	assertContains(t, app.render(), "Checking Cloud")
 
 	// The reader takes keys while the read is pending.
 	before := readerOf(app).chapterIdx
@@ -100,12 +100,12 @@ func TestCloudTimeoutLeavesTheReaderUsable(t *testing.T) {
 	if app.screen != screenReader || readerOf(app).phase != phaseIdle {
 		t.Fatalf("screen = %v phase = %v after a timeout, want idle reader", app.screen, readerOf(app).phase)
 	}
-	assertContains(t, app.View(), "Cloud timed out. C:retry")
-	assertNotContains(t, app.View(), "deadline")
+	assertContains(t, app.render(), "Cloud timed out. C:retry")
+	assertNotContains(t, app.render(), "deadline")
 
 	// The full status is in help.
 	app.Update(runeKey("?"))
-	assertContains(t, app.View(), "Cloud timed out. Reading saved position. C:retry")
+	assertContains(t, app.render(), "Cloud timed out. Reading saved position. C:retry")
 	app.Update(runeKey("?"))
 
 	// Reading continues on the saved place.
@@ -121,8 +121,8 @@ func TestCloudTimeoutLeavesTheReaderUsable(t *testing.T) {
 	// The recovery action stays in view at each supported size.
 	for _, size := range []struct{ w, h int }{{20, 8}, {40, 14}, {80, 24}} {
 		app.Update(tea.WindowSizeMsg{Width: size.w, Height: size.h})
-		assertFits(t, app.View(), size.w, size.h)
-		assertContains(t, app.View(), "C:retry")
+		assertFits(t, app.render(), size.w, size.h)
+		assertContains(t, app.render(), "C:retry")
 	}
 }
 
@@ -144,7 +144,7 @@ func TestCheckingCloudAgainRecoversAfterATimeout(t *testing.T) {
 	r.cloudTimeout = shortCloudTimeout
 	_, cmd := app.showReader(r)
 	drive(app, cmd)
-	assertContains(t, app.View(), "C:retry")
+	assertContains(t, app.render(), "C:retry")
 
 	// Cloud answers again, and C checks it.
 	release()
@@ -157,7 +157,7 @@ func TestCheckingCloudAgainRecoversAfterATimeout(t *testing.T) {
 	if readerOf(app).note != nil {
 		t.Fatalf("status still shows a failure after a successful check: %+v", readerOf(app).note)
 	}
-	assertContains(t, app.View(), "Cloud checked")
+	assertContains(t, app.render(), "Cloud checked")
 	if cloud.postCount() != 0 {
 		t.Fatalf("writes = %d after a check, want none", cloud.postCount())
 	}
@@ -196,14 +196,14 @@ func TestChangedCloudPositionIsOfferedAndNotApplied(t *testing.T) {
 	if r.cloud.baseline.percent != 31 {
 		t.Fatalf("baseline = %d%%, want the saved 31%% until the user chooses", r.cloud.baseline.percent)
 	}
-	assertContains(t, app.View(), "Cloud has another position. C:review")
+	assertContains(t, app.render(), "Cloud has another position. C:review")
 
 	// C opens the review, which sends nothing.
 	app.Update(runeKey("C"))
 	if readerOf(app).phase != phaseConflict {
 		t.Fatalf("phase = %v after C, want the conflict prompt", readerOf(app).phase)
 	}
-	assertContains(t, app.View(), "Cloud now holds 5%")
+	assertContains(t, app.render(), "Cloud now holds 5%")
 
 	// Loading the offered position moves the reader there, once asked.
 	_, cmd := app.Update(runeKey("c"))
@@ -290,7 +290,7 @@ func TestResultFromAReplacedRequestIsIgnored(t *testing.T) {
 	if readerOf(app).phase != phaseConflict {
 		t.Fatalf("phase = %v after the confirming read, want the conflict prompt", readerOf(app).phase)
 	}
-	assertContains(t, app.View(), "Cloud now holds 5%")
+	assertContains(t, app.render(), "Cloud now holds 5%")
 	if cloud.postCount() != 0 {
 		t.Fatalf("writes = %d, want none", cloud.postCount())
 	}

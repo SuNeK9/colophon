@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/aliefe04/colophon/internal/config"
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -35,12 +35,12 @@ func TestSaveFailureNoticeSurvivesHiddenBars(t *testing.T) {
 					if cmd != nil || !m.statusIsError {
 						t.Fatal("failed save did not keep reader open")
 					}
-					assertContains(t, m.View(), "Position not saved")
-					assertFits(t, m.View(), size[0], size[1])
+					assertContains(t, m.render(), "Position not saved")
+					assertFits(t, m.render(), size[0], size[1])
 					if header || footer {
-						assertContains(t, m.View(), "S:settings")
+						assertContains(t, m.render(), "S:settings")
 					} else {
-						assertNotContains(t, m.View(), "S:settings")
+						assertNotContains(t, m.render(), "S:settings")
 					}
 				})
 			}
@@ -54,8 +54,8 @@ func TestSettingsShortcutDisplayedAndOpensSettingsAtAllSizes(t *testing.T) {
 			isolateHome(t)
 			app := newTestApp(t)
 			app.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-			assertContains(t, app.View(), "S settings")
-			assertFits(t, app.View(), size[0], size[1])
+			assertContains(t, app.render(), "S settings")
+			assertFits(t, app.render(), size[0], size[1])
 			app.Update(runeKey("S"))
 			if app.screen != screenSettings {
 				t.Fatalf("expected screenSettings, got %v", app.screen)
@@ -69,8 +69,8 @@ func TestSettingsShortcutDisplayedAndOpensSettingsAtAllSizes(t *testing.T) {
 			app.detail = newDetailModel(book, app.client, app.cfg)
 			app.screen = screenDetail
 			app.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-			assertContains(t, app.View(), "S settings")
-			assertFits(t, app.View(), size[0], size[1])
+			assertContains(t, app.render(), "S settings")
+			assertFits(t, app.render(), size[0], size[1])
 			app.Update(runeKey("S"))
 			if app.screen != screenSettings {
 				t.Fatalf("expected screenSettings, got %v", app.screen)
@@ -83,8 +83,8 @@ func TestSettingsShortcutDisplayedAndOpensSettingsAtAllSizes(t *testing.T) {
 			app.reader = newReaderModel(testContent(), "r-hash", "Book", nil, size[0], size[1])
 			app.screen = screenReader
 			app.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-			assertContains(t, app.View(), "S:settings")
-			assertFits(t, app.View(), size[0], size[1])
+			assertContains(t, app.render(), "S:settings")
+			assertFits(t, app.render(), size[0], size[1])
 			app.Update(runeKey("S"))
 			if app.screen != screenSettings {
 				t.Fatalf("expected screenSettings, got %v", app.screen)
@@ -101,8 +101,8 @@ func TestSettingsShortcutDisplayedAndOpensSettingsAtAllSizes(t *testing.T) {
 			app.reader = r
 			app.screen = screenReader
 			app.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-			assertContains(t, app.View(), "S:settings")
-			assertFits(t, app.View(), size[0], size[1])
+			assertContains(t, app.render(), "S:settings")
+			assertFits(t, app.render(), size[0], size[1])
 			app.Update(runeKey("S"))
 			if app.screen != screenSettings {
 				t.Fatalf("expected screenSettings, got %v", app.screen)
@@ -119,7 +119,7 @@ func TestFilterModeKeepsSLiteralAndHidesSettingsHint(t *testing.T) {
 	if lib, ok := app.library.(libraryModel); !ok || !lib.filterMode {
 		t.Fatal("expected library to enter filterMode")
 	}
-	assertNotContains(t, app.View(), "settings")
+	assertNotContains(t, app.render(), "settings")
 
 	app.Update(runeKey("S"))
 	if app.screen != screenLibrary {
@@ -129,11 +129,11 @@ func TestFilterModeKeepsSLiteralAndHidesSettingsHint(t *testing.T) {
 		t.Fatalf("expected filter 'S', got %q", lib.filter)
 	}
 
-	app.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	app.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if lib := app.library.(libraryModel); lib.filterMode {
 		t.Fatal("expected filterMode false after enter")
 	}
-	assertContains(t, app.View(), "settings")
+	assertContains(t, app.render(), "settings")
 
 	app.Update(runeKey("S"))
 	if app.screen != screenSettings {
@@ -146,7 +146,7 @@ func TestPageWordCoverageWithExtraStatusRow(t *testing.T) {
 	m.setStatus("Cloud sync notice", false)
 	var got []string
 	for range 100 {
-		view := m.View()
+		view := m.render()
 		assertFits(t, view, 44, 14)
 		got = append(got, numberedWord.FindAllString(ansi.Strip(view), -1)...)
 		before := m.rowIndex()
@@ -172,7 +172,7 @@ func TestCompact20x8BoundsWithMaxVerticalMarginAndRecoveryAction(t *testing.T) {
 	m.phase = phaseConflict
 	m.conflict = &nativeProgress{percent: 42}
 	m.setStatus("Cloud changed elsewhere", true)
-	view := m.View()
+	view := m.render()
 	assertFits(t, view, 20, 8)
 	assertContains(t, view, "S:settings")
 	assertContains(t, view, "o send")
@@ -190,7 +190,7 @@ func TestBookFooterShowsPageCountAndChapterCountdown(t *testing.T) {
 	if total < 2 {
 		t.Fatalf("page count = %d, want several pages", total)
 	}
-	view := m.View()
+	view := m.render()
 	assertFits(t, view, 44, 14)
 	assertContains(t, view, fmt.Sprintf("%d / %d", page, total))
 	assertContains(t, view, "pages to next chapter")
@@ -218,7 +218,7 @@ func TestBookFooterCountdownTracksPagesAndChapterEnd(t *testing.T) {
 			want = "1 page to next chapter"
 			sawOne = true
 		}
-		assertContains(t, m.View(), want)
+		assertContains(t, m.render(), want)
 		before := m.rowIndex()
 		m.pageDown()
 		if before == m.rowIndex() {
@@ -232,7 +232,7 @@ func TestBookFooterCountdownTracksPagesAndChapterEnd(t *testing.T) {
 	if m.chapterIdx != 1 {
 		t.Fatalf("next chapter left the reader in chapter %d", m.chapterIdx)
 	}
-	assertContains(t, m.View(), "End of book")
+	assertContains(t, m.render(), "End of book")
 }
 
 func TestPageWordCoverageWithBookFooter(t *testing.T) {
@@ -242,7 +242,7 @@ func TestPageWordCoverageWithBookFooter(t *testing.T) {
 	m.applyPreferences(p)
 	var got []string
 	for range 100 {
-		view := m.View()
+		view := m.render()
 		assertFits(t, view, 44, 14)
 		got = append(got, numberedWord.FindAllString(ansi.Strip(view), -1)...)
 		before := m.rowIndex()
@@ -267,7 +267,7 @@ func TestBookProgressKeepsStatusWithHiddenFooter(t *testing.T) {
 	m.applyPreferences(p)
 	m.setStatus("Position not saved", true)
 	page, total := m.pageCount()
-	view := m.View()
+	view := m.render()
 	assertFits(t, view, 44, 14)
 	assertContains(t, view, "Position not saved")
 	assertContains(t, view, "S:settings")
@@ -283,7 +283,7 @@ func TestBookFooterFitsCompactTerminal(t *testing.T) {
 				p.Progress, p.ShowHeader = "book", header
 				m.applyPreferences(p)
 				page, total := m.pageCount()
-				view := m.View()
+				view := m.render()
 				assertFits(t, view, size[0], size[1])
 				assertContains(t, view, fmt.Sprintf("%d / %d", page, total))
 				assertContains(t, view, "to next")

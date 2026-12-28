@@ -4,11 +4,12 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	pbc "github.com/micronull/pocketbook-cloud-client"
 
 	"github.com/aliefe04/colophon/internal/api"
@@ -54,7 +55,7 @@ func NewApp() (*App, error) {
 	// lipgloss otherwise queries the terminal background lazily, in the middle
 	// of rendering. Asking now, before Bubble Tea takes over the terminal,
 	// keeps the adaptive colors deterministic.
-	terminalDarkBackground = lipgloss.HasDarkBackground()
+	terminalDarkBackground = lipgloss.HasDarkBackground(os.Stdin, os.Stdout)
 
 	client := api.New()
 
@@ -93,12 +94,12 @@ func (a *App) Init() tea.Cmd {
 		a.renewTried = true
 		cmd = tea.Batch(cmd, a.renewSession())
 	}
-	return tea.Batch(cmd, mouseCommand(a.preferences().Mouse))
+	return cmd
 }
 
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if msg.String() == "S" && (a.screen == screenReader || a.screen == screenLibrary || a.screen == screenDetail) {
 			if library, ok := a.library.(libraryModel); ok && a.screen == screenLibrary && library.filterMode {
 				return a, a.dispatch(msg)
@@ -116,7 +117,6 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.saved {
 			a.prefsErr = nil
 			a.applyPreferences(msg.prefs)
-			return a, mouseCommand(msg.prefs.Mouse)
 		}
 		return a, nil
 	case tea.WindowSizeMsg:
@@ -412,21 +412,41 @@ func update(model *tea.Model, msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
-func (a *App) View() string {
+// renderScreen returns the rendered text of a screen model.
+func renderScreen(m tea.Model) string {
+	if r, ok := m.(interface{ render() string }); ok {
+		return r.render()
+	}
+	return ""
+}
+
+func (a *App) View() tea.View {
+	view := tea.NewView(a.render())
+	view.AltScreen = true
+	if a.preferences().Mouse {
+		view.MouseMode = tea.MouseModeCellMotion
+	} else {
+		view.MouseMode = tea.MouseModeNone
+	}
+	view.WindowTitle = "colophon"
+	return view
+}
+
+func (a *App) render() string {
 	var view string
 	switch a.screen {
 	case screenLogin:
-		view = a.login.View()
+		view = renderScreen(a.login)
 	case screenLibrary:
-		view = a.library.View()
+		view = renderScreen(a.library)
 	case screenDetail:
-		view = a.detail.View()
+		view = renderScreen(a.detail)
 	case screenReader:
-		view = a.reader.View()
+		view = renderScreen(a.reader)
 	case screenResume:
-		view = a.resume.View()
+		view = renderScreen(a.resume)
 	case screenSettings:
-		view = a.settings.View()
+		view = renderScreen(a.settings)
 	}
 	if a.prefsErr != nil && a.screen != screenSettings {
 		rows := strings.Split(view, "\n")

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	pbc "github.com/micronull/pocketbook-cloud-client"
 
 	"github.com/aliefe04/colophon/internal/api"
@@ -49,7 +49,7 @@ func (m detailModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.scrollBy(0)
 		return m, nil
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "esc", "b", "backspace":
 			return m, func() tea.Msg {
@@ -111,7 +111,9 @@ func (m *detailModel) setStatus(msg string, isErr bool) {
 	m.statusIsError = isErr
 }
 
-func (m detailModel) View() string {
+func (m detailModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m detailModel) render() string {
 	if tooSmall(m.width, m.height) {
 		return tooSmallView(m.width, m.height)
 	}

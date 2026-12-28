@@ -17,8 +17,8 @@ import (
 	"sync"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/aliefe04/colophon/internal/reader"
-	tea "github.com/charmbracelet/bubbletea"
 )
 
 var (
@@ -476,9 +476,21 @@ func (m *sessionModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m *sessionModel) View() string {
+func (m *sessionModel) View() tea.View {
+	view := tea.NewView(m.render())
+	view.AltScreen = true
+	if m.app.preferences().Mouse {
+		view.MouseMode = tea.MouseModeCellMotion
+	} else {
+		view.MouseMode = tea.MouseModeNone
+	}
+	view.WindowTitle = "colophon"
+	return view
+}
+
+func (m *sessionModel) render() string {
 	if !m.session.probe.KittySupported {
-		return m.app.View()
+		return renderScreen(m.app)
 	}
 	sc := graphicsScene{id: "empty:blocks"}
 	if isNativeGraphicsActive() {
@@ -486,7 +498,7 @@ func (m *sessionModel) View() string {
 		sc = m.buildCurrentScene()
 	}
 	m.session.storeScene(sc)
-	return "\x1b_colophon:" + m.session.nonce + ":" + sc.id + "\x1b\\" + m.app.View()
+	return "\x1b_colophon:" + m.session.nonce + ":" + sc.id + "\x1b\\" + renderScreen(m.app)
 }
 
 func (m *sessionModel) buildCurrentScene() graphicsScene {

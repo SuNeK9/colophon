@@ -9,8 +9,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	pbc "github.com/micronull/pocketbook-cloud-client"
 
 	"github.com/aliefe04/colophon/internal/api"
@@ -77,11 +77,19 @@ func (m libraryModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.adjustScroll()
 		return m, nil
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if m.filterMode {
 			return m.handleFilterKey(msg)
 		}
 		return m.handleKey(msg)
+
+	case tea.PasteMsg:
+		if m.filterMode {
+			// Pasted text goes into the filter; control characters are dropped.
+			m.filter += printableRunes([]rune(msg.Content))
+			m.applyFilter()
+		}
+		return m, nil
 
 	case BackToLibraryMsg:
 		// Returning from the reader or details: drop a finished "Opening" status,
@@ -161,7 +169,7 @@ func (m *libraryModel) showDownloadResult(msg downloadProgressMsg) {
 	}
 }
 
-func (m libraryModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m libraryModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "q", "esc", "ctrl+c":
 		return m, tea.Quit
@@ -212,7 +220,7 @@ func (m libraryModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m libraryModel) handleFilterKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m libraryModel) handleFilterKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc", "/":
 		m.filterMode = false
@@ -227,12 +235,12 @@ func (m libraryModel) handleFilterKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	switch msg.Type {
-	case tea.KeySpace:
+	switch {
+	case msg.Code == tea.KeySpace || msg.String() == "space":
 		m.filter += " "
-	case tea.KeyRunes:
-		// Covers typed Unicode and pasted text; control characters are dropped.
-		m.filter += printableRunes(msg.Runes)
+	case msg.Text != "":
+		// Covers typed Unicode; control characters are dropped.
+		m.filter += printableRunes([]rune(msg.Text))
 	default:
 		return m, nil
 	}
@@ -418,7 +426,9 @@ func (m *libraryModel) adjustScroll() {
 	m.scrollOffset = scrollWindow(m.scrollOffset, m.cursor, len(m.filteredBooks), m.listCapacity())
 }
 
-func (m libraryModel) View() string {
+func (m libraryModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m libraryModel) render() string {
 	if tooSmall(m.width, m.height) {
 		return tooSmallView(m.width, m.height)
 	}

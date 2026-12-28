@@ -1,23 +1,37 @@
 package tui
 
 import (
+	"image/color"
+
+	"charm.land/lipgloss/v2"
+
 	"github.com/aliefe04/colophon/internal/config"
-	"github.com/charmbracelet/lipgloss"
 )
 
-var colorBackground = lipgloss.AdaptiveColor{Light: "#FAF8F2", Dark: "#171A20"}
+type colorPair struct{ light, dark string }
 
-func fixedColor(hex string) lipgloss.AdaptiveColor {
-	return lipgloss.AdaptiveColor{Light: hex, Dark: hex}
+// adaptiveColor chooses the variant that matches the terminal background.
+func adaptiveColor(light, dark string) color.Color {
+	if terminalDarkBackground {
+		return lipgloss.Color(dark)
+	}
+	return lipgloss.Color(light)
 }
+
+func fixedColor(hex string) color.Color {
+	return lipgloss.Color(hex)
+}
+
+var colorBackground color.Color = adaptiveColor("#FAF8F2", "#171A20")
+
 func applyTheme(p config.Preferences) {
-	colorText = lipgloss.AdaptiveColor{Light: "#22201C", Dark: "#EDE7DA"}
-	colorMuted = lipgloss.AdaptiveColor{Light: "#6B6459", Dark: "#A29A8B"}
-	colorFaint = lipgloss.AdaptiveColor{Light: "#C3BAA8", Dark: "#4B463E"}
-	colorSelection = lipgloss.AdaptiveColor{Light: "#EFE2C4", Dark: "#34302A"}
-	colorBackground = lipgloss.AdaptiveColor{Light: "#FAF8F2", Dark: "#171A20"}
-	colorSuccess = lipgloss.AdaptiveColor{Light: "#2D6A46", Dark: "#86C79F"}
-	colorError = lipgloss.AdaptiveColor{Light: "#A3281C", Dark: "#F09A8E"}
+	colorText = adaptiveColor("#22201C", "#EDE7DA")
+	colorMuted = adaptiveColor("#6B6459", "#A29A8B")
+	colorFaint = adaptiveColor("#C3BAA8", "#4B463E")
+	colorSelection = adaptiveColor("#EFE2C4", "#34302A")
+	colorBackground = adaptiveColor("#FAF8F2", "#171A20")
+	colorSuccess = adaptiveColor("#2D6A46", "#86C79F")
+	colorError = adaptiveColor("#A3281C", "#F09A8E")
 	switch p.Theme {
 	case "dark":
 		colorText = fixedColor("#E6E8ED")
@@ -38,18 +52,19 @@ func applyTheme(p config.Preferences) {
 		colorSelection = fixedColor("#E1D1AF")
 		colorBackground = fixedColor("#F1E5CA")
 	}
-	accents := map[string]lipgloss.AdaptiveColor{
-		"blue": {Light: "#245BB3", Dark: "#8DB5FA"}, "green": {Light: "#256A45", Dark: "#80C99D"}, "amber": {Light: "#8A5A0B", Dark: "#E2A65A"}, "purple": {Light: "#7437A3", Dark: "#C69BED"}, "rose": {Light: "#A6385C", Dark: "#EF9DB9"},
+	accents := map[string]colorPair{
+		"blue": {light: "#245BB3", dark: "#8DB5FA"}, "green": {light: "#256A45", dark: "#80C99D"}, "amber": {light: "#8A5A0B", dark: "#E2A65A"}, "purple": {light: "#7437A3", dark: "#C69BED"}, "rose": {light: "#A6385C", dark: "#EF9DB9"},
 	}
-	colorAccent = accents[p.Accent]
+	accent := accents[p.Accent]
+	colorAccent = adaptiveColor(accent.light, accent.dark)
 	if p.Theme == "dark" {
-		colorAccent = fixedColor(colorAccent.Dark)
-		colorSuccess = fixedColor(colorSuccess.Dark)
-		colorError = fixedColor(colorError.Dark)
+		colorAccent = fixedColor(accent.dark)
+		colorSuccess = fixedColor("#86C79F")
+		colorError = fixedColor("#F09A8E")
 	} else if p.Theme != "auto" {
-		colorAccent = fixedColor(colorAccent.Light)
-		colorSuccess = fixedColor(colorSuccess.Light)
-		colorError = fixedColor(colorError.Light)
+		colorAccent = fixedColor(accent.light)
+		colorSuccess = fixedColor("#2D6A46")
+		colorError = fixedColor("#A3281C")
 	}
 	colorReadText, colorReadDim = colorText, colorMuted
 	applyStyles()

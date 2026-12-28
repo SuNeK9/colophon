@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/aliefe04/colophon/internal/config"
 	"github.com/aliefe04/colophon/internal/reader"
-	tea "github.com/charmbracelet/bubbletea"
 	pbc "github.com/micronull/pocketbook-cloud-client"
 )
 
@@ -33,15 +33,15 @@ func settingsApp(t *testing.T) *App {
 }
 func TestSettingsCancelKeepsPassageAndDoesNotPersist(t *testing.T) {
 	app := settingsApp(t)
-	before := numberedWord.FindAllString(app.View(), -1)
+	before := numberedWord.FindAllString(app.render(), -1)
 	app.Update(runeKey("S"))
 	m := app.settings.(settingsModel)
 	m.cursor = settingIndex("ReadingWidth")
 	app.settings = m
-	app.Update(tea.KeyMsg{Type: tea.KeyRight})
-	_, cmd := app.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	app.Update(tea.KeyPressMsg{Code: tea.KeyRight})
+	_, cmd := app.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	runCmd(app, cmd)
-	if !reflect.DeepEqual(numberedWord.FindAllString(app.View(), -1), before) {
+	if !reflect.DeepEqual(numberedWord.FindAllString(app.render(), -1), before) {
 		t.Fatal("discarded settings changed the reading passage")
 	}
 	if _, err := os.Stat(config.PreferencesPath()); !os.IsNotExist(err) {
@@ -53,20 +53,20 @@ func TestSettingsSaveReflowsWithoutLosingSourcePassage(t *testing.T) {
 	m := app.reader.(readerModel)
 	m.pageDown()
 	app.reader = m
-	word := numberedWord.FindString(app.View())
+	word := numberedWord.FindString(app.render())
 	app.Update(runeKey("S"))
 	s := app.settings.(settingsModel)
 	s.cursor = settingIndex("ReadingWidth")
 	app.settings = s
-	app.Update(tea.KeyMsg{Type: tea.KeyRight})
+	app.Update(tea.KeyPressMsg{Code: tea.KeyRight})
 	_, cmd := app.Update(runeKey("s"))
 	runCmd(app, cmd)
-	assertContains(t, app.View(), word)
+	assertContains(t, app.render(), word)
 	prefs, err := config.LoadPreferences()
 	if err != nil || prefs.ReadingWidth != 20 {
 		t.Fatalf("saved width = %d: %v", prefs.ReadingWidth, err)
 	}
-	assertFits(t, app.View(), 44, 14)
+	assertFits(t, app.render(), 44, 14)
 }
 func TestFailedSettingsSaveKeepsDraftOpen(t *testing.T) {
 	app := settingsApp(t)
@@ -85,9 +85,9 @@ func TestFailedSettingsSaveKeepsDraftOpen(t *testing.T) {
 func TestSettingsRecoveryActionsFitMinimumTerminal(t *testing.T) {
 	for _, size := range [][2]int{{20, 8}, {40, 14}, {80, 24}} {
 		m := settingsModel{draft: config.DefaultPreferences(), width: size[0], height: size[1], cursor: settingIndex("CloudSync")}
-		assertFits(t, m.View(), size[0], size[1])
-		assertContains(t, m.View(), "s save")
-		assertContains(t, m.View(), "esc cancel")
+		assertFits(t, m.render(), size[0], size[1])
+		assertContains(t, m.render(), "s save")
+		assertContains(t, m.render(), "esc cancel")
 	}
 }
 func TestConfiguredSpacingPagesKeepCompleteWordCoverage(t *testing.T) {
@@ -102,7 +102,7 @@ func TestConfiguredSpacingPagesKeepCompleteWordCoverage(t *testing.T) {
 	m.applyPreferences(p)
 	var words []string
 	for range 300 {
-		words = append(words, numberedWord.FindAllString(m.View(), -1)...)
+		words = append(words, numberedWord.FindAllString(m.render(), -1)...)
 		before := m.rowIndex()
 		m.pageDown()
 		if before == m.rowIndex() {
@@ -126,10 +126,10 @@ func TestCustomNavigationKeyTurnsARealPage(t *testing.T) {
 	p := config.DefaultPreferences()
 	p.NavigationKeys.NextPage = "m"
 	m.applyPreferences(p)
-	before := numberedWord.FindString(m.View())
+	before := numberedWord.FindString(m.render())
 	next, _ := m.Update(runeKey("m"))
 	m = next.(readerModel)
-	if numberedWord.FindString(m.View()) == before {
+	if numberedWord.FindString(m.render()) == before {
 		t.Fatal("configured page key did not change the passage")
 	}
 }
@@ -171,8 +171,8 @@ func TestLibrarySortAndCompactDensityKeepSelectedBook(t *testing.T) {
 	if got.FastHash != selected.FastHash || m.books[0].Title != "Alpha" {
 		t.Fatal("sorting changed selection or ignored title order")
 	}
-	assertFits(t, m.View(), 40, 8)
-	assertContains(t, m.View(), "Beta")
+	assertFits(t, m.render(), 40, 8)
+	assertContains(t, m.render(), "Beta")
 }
 
 func TestHelpScrollsAllControlsWithoutMovingBook(t *testing.T) {
@@ -186,7 +186,7 @@ func TestHelpScrollsAllControlsWithoutMovingBook(t *testing.T) {
 	m = next.(readerModel)
 	foundPhoto, foundExit := false, false
 	for range 80 {
-		view := m.View()
+		view := m.render()
 		assertFits(t, view, 20, 8)
 		for _, row := range plainRows(view) {
 			foundPhoto = foundPhoto || strings.HasPrefix(strings.TrimSpace(row), "I ")
@@ -198,7 +198,7 @@ func TestHelpScrollsAllControlsWithoutMovingBook(t *testing.T) {
 	if !foundPhoto || !foundExit {
 		t.Fatal("short-terminal help hid reader controls")
 	}
-	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m = next.(readerModel)
 	if cmd != nil || m.showHelp || m.chapterIdx != before.ChapterIndex || m.lineOffset != before.LineOffset || m.withinLineOffset != sourceOffset {
 		t.Fatal("reading help moved or saved the book position")

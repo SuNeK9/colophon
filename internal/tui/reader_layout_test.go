@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/aliefe04/colophon/internal/config"
 	"github.com/aliefe04/colophon/internal/reader"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -30,7 +30,7 @@ func TestPageTurnsCoverLongParagraphExactlyOnce(t *testing.T) {
 	var got []string
 	seam := false
 	for range 100 {
-		view := m.View()
+		view := m.render()
 		assertFits(t, view, 44, 14)
 		got = append(got, numberedWord.FindAllString(ansi.Strip(view), -1)...)
 		seam = seam || strings.Contains(view, "CHAPTER_SEAM")
@@ -54,14 +54,14 @@ func TestPageTurnsCoverLongParagraphExactlyOnce(t *testing.T) {
 
 func TestPageBackRestoresPassageAndLineMoveDoesNotSkipParagraph(t *testing.T) {
 	m := numberedReader()
-	first := numberedWord.FindAllString(m.View(), -1)
+	first := numberedWord.FindAllString(m.render(), -1)
 	m.pageDown()
 	m.pageUp()
-	if got := numberedWord.FindAllString(m.View(), -1); !reflect.DeepEqual(got, first) {
+	if got := numberedWord.FindAllString(m.render(), -1); !reflect.DeepEqual(got, first) {
 		t.Fatal("forward/back changed the visible passage")
 	}
 	m.scrollDown(1)
-	got := numberedWord.FindAllString(m.View(), -1)
+	got := numberedWord.FindAllString(m.render(), -1)
 	if len(got) == 0 || got[0] != "WORD006" {
 		t.Fatalf("line move skipped the wrapped paragraph: first words %v", got[:min(3, len(got))])
 	}
@@ -70,15 +70,15 @@ func TestPageBackRestoresPassageAndLineMoveDoesNotSkipParagraph(t *testing.T) {
 func TestResizeKeepsTheSourcePassage(t *testing.T) {
 	m := numberedReader()
 	m.pageDown()
-	word := numberedWord.FindString(m.View())
+	word := numberedWord.FindString(m.render())
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 64, Height: 18})
 	m = updated.(readerModel)
-	assertContains(t, m.View(), word)
-	assertFits(t, m.View(), 64, 18)
+	assertContains(t, m.render(), word)
+	assertFits(t, m.render(), 64, 18)
 	updated, _ = m.Update(tea.WindowSizeMsg{Width: 20, Height: 8})
 	m = updated.(readerModel)
-	assertContains(t, m.View(), word)
-	assertFits(t, m.View(), 20, 8)
+	assertContains(t, m.render(), word)
+	assertFits(t, m.render(), 20, 8)
 }
 
 func TestPageCoverageAccountsForCloudStatusRows(t *testing.T) {
@@ -86,7 +86,7 @@ func TestPageCoverageAccountsForCloudStatusRows(t *testing.T) {
 	m.note = &cloudStatus{body: "Cloud timed out. C:retry", brief: "Cloud timed out", isErr: true}
 	var got []string
 	for range 100 {
-		got = append(got, numberedWord.FindAllString(m.View(), -1)...)
+		got = append(got, numberedWord.FindAllString(m.render(), -1)...)
 		before := m.rowIndex()
 		m.pageDown()
 		if before == m.rowIndex() {
@@ -163,7 +163,7 @@ func TestReaderPlacesStyledLinesLikeTheDevice(t *testing.T) {
 	column := m.contentWidth()
 	margin := max((80-column)/2, 0)
 	centred := func(text string) int { return margin + max((column-lipgloss.Width(text))/2, 0) }
-	rows := strings.Split(m.View(), "\n")
+	rows := strings.Split(m.render(), "\n")
 	row := func(marker string) string {
 		for _, candidate := range rows {
 			if line := ansi.Strip(candidate); strings.Contains(line, marker) {
@@ -262,7 +262,7 @@ func TestTOCListsEntriesAndJumpsToTheTargetLine(t *testing.T) {
 	if !m.showTOC {
 		t.Fatal("t did not open the contents")
 	}
-	view := ansi.Strip(m.View())
+	view := ansi.Strip(m.render())
 	assertContains(t, view, "Contents")
 	assertContains(t, view, "Chapter One")
 	assertContains(t, view, "Section A")
@@ -282,7 +282,7 @@ func TestTOCListsEntriesAndJumpsToTheTargetLine(t *testing.T) {
 	if m.chapterIdx != 1 {
 		t.Fatalf("jumped to chapter %d, want 1", m.chapterIdx)
 	}
-	page := ansi.Strip(m.View())
+	page := ansi.Strip(m.render())
 	assertContains(t, page, "Line B.")
 	if strings.Contains(page, "Line A.") {
 		t.Fatal("jump landed before the target line")
@@ -293,7 +293,7 @@ func TestTOCClosesWithoutMoving(t *testing.T) {
 	m := tocReader()
 	updated, _ := m.Update(runeKey("t"))
 	m = updated.(readerModel)
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m = updated.(readerModel)
 	if m.showTOC || m.chapterIdx != 0 {
 		t.Fatalf("esc left the contents open=%v or moved to chapter %d", m.showTOC, m.chapterIdx)
@@ -307,7 +307,7 @@ func TestEmptyTOCShowsMessage(t *testing.T) {
 	if !m.showTOC {
 		t.Fatal("t did not open the contents view")
 	}
-	assertContains(t, ansi.Strip(m.View()), "no table of contents")
+	assertContains(t, ansi.Strip(m.render()), "no table of contents")
 }
 
 func searchReader() readerModel {
@@ -337,8 +337,8 @@ func typeQuery(t *testing.T, m readerModel, query string) readerModel {
 
 func TestSearchJumpsToFirstMatchAndHighlightsIt(t *testing.T) {
 	m := typeQuery(t, searchReader(), "beta")
-	if !strings.Contains(ansi.Strip(m.View()), "Find: beta") {
-		t.Fatalf("the prompt does not show the typed query:\n%s", ansi.Strip(m.View()))
+	if !strings.Contains(ansi.Strip(m.render()), "Find: beta") {
+		t.Fatalf("the prompt does not show the typed query:\n%s", ansi.Strip(m.render()))
 	}
 	updated, _ := m.Update(enterKey)
 	m = updated.(readerModel)
@@ -348,7 +348,7 @@ func TestSearchJumpsToFirstMatchAndHighlightsIt(t *testing.T) {
 	if m.searchQuery != "beta" || len(m.searchMatches) != 3 || m.searchIndex != 0 {
 		t.Fatalf("search state query=%q matches=%d index=%d, want beta, 3, 0", m.searchQuery, len(m.searchMatches), m.searchIndex)
 	}
-	page := ansi.Strip(m.View())
+	page := ansi.Strip(m.render())
 	assertContains(t, page, "Alpha beta gamma.")
 	found := false
 	for _, row := range m.layout.rows {
@@ -375,14 +375,14 @@ func TestSearchStepsThroughMatchesAndWraps(t *testing.T) {
 	if m.searchIndex != 1 || m.chapterIdx != 0 {
 		t.Fatalf("] went to match %d chapter %d, want match 1 in chapter 0", m.searchIndex, m.chapterIdx)
 	}
-	assertContains(t, ansi.Strip(m.View()), "2 of 3 matches")
+	assertContains(t, ansi.Strip(m.render()), "2 of 3 matches")
 
 	updated, _ = m.Update(runeKey("]"))
 	m = updated.(readerModel)
 	if m.searchIndex != 2 || m.chapterIdx != 1 {
 		t.Fatalf("] went to match %d chapter %d, want match 2 in chapter 1", m.searchIndex, m.chapterIdx)
 	}
-	assertContains(t, ansi.Strip(m.View()), "Beta again.")
+	assertContains(t, ansi.Strip(m.render()), "Beta again.")
 
 	updated, _ = m.Update(runeKey("]"))
 	m = updated.(readerModel)
@@ -417,12 +417,12 @@ func TestSearchReportsNoMatchesAndClearsWithEsc(t *testing.T) {
 	if len(m.searchMatches) != 0 || m.searchIndex != -1 {
 		t.Fatalf("missing query gave matches=%d index=%d", len(m.searchMatches), m.searchIndex)
 	}
-	assertContains(t, ansi.Strip(m.View()), "No matches")
+	assertContains(t, ansi.Strip(m.render()), "No matches")
 
 	m = typeQuery(t, searchReader(), "beta")
 	updated, _ = m.Update(enterKey)
 	m = updated.(readerModel)
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m = updated.(readerModel)
 	if m.searchQuery != "" || len(m.searchMatches) != 0 || m.searchIndex != -1 {
 		t.Fatalf("esc left search state query=%q matches=%d index=%d", m.searchQuery, len(m.searchMatches), m.searchIndex)

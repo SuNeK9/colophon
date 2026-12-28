@@ -149,7 +149,7 @@ func graphicsTestSession(t *testing.T, m readerModel) (*sessionModel, *bytes.Buf
 func commitGraphicsFrame(t *testing.T, m *sessionModel, wire *bytes.Buffer, v *imageTerminal) string {
 	t.Helper()
 	wire.Reset()
-	view := m.View()
+	view := m.render()
 	n, err := m.session.writer.Write([]byte(view))
 	if err != nil || n != len(view) {
 		t.Fatalf("frame commit=%d %v", n, err)
@@ -192,7 +192,7 @@ func TestNativePhotoLeavesNoOverlayBehindSettingsOrBlocks(t *testing.T) {
 	p.ImageBackend = "blocks"
 	model.Update(settingsClosedMsg{saved: true, prefs: p})
 	commitGraphicsFrame(t, model, wire, terminal)
-	if len(terminal.placements) != 1 || !strings.Contains(model.app.View(), "▀") {
+	if len(terminal.placements) != 1 || !strings.Contains(model.app.render(), "▀") {
 		t.Fatal("switching to blocks retained native overlay or left a blank image")
 	}
 }
@@ -262,7 +262,7 @@ func (shortGraphicsOutput) Write(p []byte) (int, error) { return len(p) / 2, nil
 func TestNativeFrameDoesNotClaimSuccessAfterShortWrite(t *testing.T) {
 	model, _ := graphicsTestSession(t, photoReader(t))
 	model.session.writer.underlying = shortGraphicsOutput{}
-	_, err := model.session.writer.Write([]byte(model.View()))
+	_, err := model.session.writer.Write([]byte(model.render()))
 	if err != io.ErrShortWrite || model.session.writer.lastScene != "" {
 		t.Fatal("short frame write was falsely confirmed")
 	}
@@ -337,7 +337,7 @@ func TestOriginalLaunchResultStaysWithItsReaderAndIsVisible(t *testing.T) {
 	app.settingsOrigin = screenReader
 	app.Update(openOriginalResultMsg{session: m.session, err: fmt.Errorf("launcher unavailable")})
 	m = app.reader.(readerModel)
-	assertContains(t, m.View(), "Cannot open original")
+	assertContains(t, m.render(), "Cannot open original")
 	other := photoReader(t)
 	app.reader = other
 	app.screen = screenReader

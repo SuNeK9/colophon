@@ -9,10 +9,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/aliefe04/colophon/internal/config"
 	"github.com/aliefe04/colophon/internal/reader"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 )
 
 type readerModel struct {
@@ -301,43 +301,43 @@ func (m readerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.imageNotice = "Original opened"
 		}
 		return m, nil
-	case tea.MouseMsg:
+	case tea.MouseWheelMsg:
 		if m.prefs.Mouse && m.phase != phaseSyncing {
 			if m.showTOC {
-				if msg.Button == tea.MouseButtonWheelDown {
+				if msg.Button == tea.MouseWheelDown {
 					m.tocMove(1)
 				}
-				if msg.Button == tea.MouseButtonWheelUp {
+				if msg.Button == tea.MouseWheelUp {
 					m.tocMove(-1)
 				}
 				return m, nil
 			}
 			if m.showHelp {
-				if msg.Button == tea.MouseButtonWheelDown {
+				if msg.Button == tea.MouseWheelDown {
 					m.helpScroll++
 				}
-				if msg.Button == tea.MouseButtonWheelUp {
+				if msg.Button == tea.MouseWheelUp {
 					m.helpScroll = max(m.helpScroll-1, 0)
 				}
 				return m, nil
 			}
 			if m.showImage {
-				if msg.Button == tea.MouseButtonWheelDown {
+				if msg.Button == tea.MouseWheelDown {
 					return m.handleImageKey("down")
 				}
-				if msg.Button == tea.MouseButtonWheelUp {
+				if msg.Button == tea.MouseWheelUp {
 					return m.handleImageKey("up")
 				}
 				return m, nil
 			}
-			if msg.Button == tea.MouseButtonWheelDown {
+			if msg.Button == tea.MouseWheelDown {
 				if m.pageMode {
 					m.pageDown()
 				} else {
 					m.scrollDown(1)
 				}
 			}
-			if msg.Button == tea.MouseButtonWheelUp {
+			if msg.Button == tea.MouseWheelUp {
 				if m.pageMode {
 					m.pageUp()
 				} else {
@@ -345,7 +345,15 @@ func (m readerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 		}
-	case tea.KeyMsg:
+	case tea.PasteMsg:
+		if m.phase == phaseSyncing {
+			return m, nil
+		}
+		if m.searchMode {
+			m.searchInput += printableRunes([]rune(msg.Content))
+		}
+		return m, nil
+	case tea.KeyPressMsg:
 		key := msg.String()
 		if m.phase == phaseSyncing && key != "ctrl+c" {
 			return m, nil
@@ -364,7 +372,7 @@ func (m readerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.helpScroll++
 			case "up", "k":
 				m.helpScroll = max(m.helpScroll-1, 0)
-			case "pgdown", " ":
+			case "pgdown", "space":
 				m.helpScroll += max(m.height-2, 1)
 			case "pgup":
 				m.helpScroll = max(m.helpScroll-max(m.height-2, 1), 0)
@@ -459,7 +467,9 @@ func (m readerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m readerModel) View() string {
+func (m readerModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m readerModel) render() string {
 	if m.showImage && !tooSmall(m.width, m.height) {
 		return m.imageView()
 	}
@@ -752,7 +762,7 @@ func tocRow(entry reader.TOCEntry, selected bool, width int) string {
 }
 
 // searchKey handles the keys while the search prompt is open.
-func (m readerModel) searchKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m readerModel) searchKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "ctrl+c":
 		m.invalidate()
@@ -768,11 +778,11 @@ func (m readerModel) searchKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.searchInput = dropLastRune(m.searchInput)
 		return m, nil
 	}
-	switch msg.Type {
-	case tea.KeySpace:
+	switch {
+	case msg.Code == tea.KeySpace || msg.String() == "space":
 		m.searchInput += " "
-	case tea.KeyRunes:
-		m.searchInput += printableRunes(msg.Runes)
+	case msg.Text != "":
+		m.searchInput += printableRunes([]rune(msg.Text))
 	}
 	return m, nil
 }
