@@ -18,8 +18,8 @@ item only when the evidence exists in the repository or a release.
 
 - [x] Public repository `aliefe04/colophon` with releases v0.1.0, v0.1.1 and v0.2.0
 - [x] GitHub Actions CI: gofmt, go vet, `go test -race ./...` (run passed)
-- [x] GoReleaser: linux/darwin amd64+arm64 archives, checksums, .deb/.rpm packages (v0.1.0 released)
-- [x] `curl -fsSL ... | sh` installer (installed v0.1.0 with checksum verification)
+- [x] GoReleaser: linux/darwin amd64+arm64 archives, checksums, .deb/.rpm packages (v0.2.0 released)
+- [x] `curl -fsSL ... | sh` installer (installed v0.2.0 with checksum verification)
 - [x] `go install github.com/aliefe04/colophon/cmd/colophon@latest` (verified from proxy)
 - [x] Homebrew tap formula (aliefe04/homebrew-tap) and `colophon-reader-bin` PKGBUILD with release checksums
 - [x] Version flag and `--help`
