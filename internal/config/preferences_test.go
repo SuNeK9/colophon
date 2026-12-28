@@ -2,6 +2,8 @@ package config
 
 import (
 	"os"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -10,6 +12,7 @@ import (
 func useHome(t *testing.T) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", "")
 }
 
 func writePreferencesFile(t *testing.T, body string) {
@@ -54,11 +57,15 @@ func TestSaveAndLoadRoundTrip(t *testing.T) {
 	want.ReadingMode = "scroll"
 	want.PageOverlap = 2
 	want.Mouse = true
-	want.NavigationKeys = NavigationKeys{NextPage: "m", PrevPage: "h", LineDown: "x", LineUp: "w"}
+	want.NavigationKeys = NavigationKeys{NextPage: "e", PrevPage: "h", LineDown: "x", LineUp: "w"}
 	want.LibrarySort = "author"
 	want.CompactLibrary = true
 	want.CloudAutoRefresh = false
 	want.CloudTimeoutSecs = 90
+	want.Hyphenation = true
+	want.FirstLineIndent = true
+	want.ChapterPageBreak = true
+	want.LibraryDirs = []string{"/books", "/more"}
 
 	if err := want.Save(); err != nil {
 		t.Fatalf("Save: %v", err)
@@ -75,7 +82,7 @@ func TestSaveAndLoadRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadPreferences: %v", err)
 	}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("round trip changed settings:\n got %+v\nwant %+v", got, want)
 	}
 
@@ -125,7 +132,7 @@ func TestInvalidFileReportsErrorAndIsNotOverwritten(t *testing.T) {
 	if err == nil {
 		t.Fatal("LoadPreferences accepted reading_width 5")
 	}
-	if prefs != DefaultPreferences() {
+	if !reflect.DeepEqual(prefs, DefaultPreferences()) {
 		t.Fatalf("invalid file should fall back to defaults, got %+v", prefs)
 	}
 
@@ -254,5 +261,99 @@ func TestBubbleteaSpaceNameIsAccepted(t *testing.T) {
 	}
 	if prefs.NavigationKeys.NextPage != "space" {
 		t.Fatalf("space was not normalized, got %q", prefs.NavigationKeys.NextPage)
+	}
+}
+
+func TestNewPreferencesDefaults(t *testing.T) {
+	useHome(t)
+	prefs, err := LoadPreferences()
+	if err != nil {
+		t.Fatalf("LoadPreferences: %v", err)
+	}
+	if prefs.Hyphenation || prefs.FirstLineIndent || prefs.ChapterPageBreak {
+		t.Fatalf("new boolean preferences should default to false: %+v", prefs)
+	}
+	if prefs.LibraryDirs != nil {
+		t.Fatalf("library_dirs should default to nil, got %#v", prefs.LibraryDirs)
+	}
+}
+
+func TestNewPreferencesPartialDecode(t *testing.T) {
+	useHome(t)
+	writePreferencesFile(t, `{"hyphenation": true, "chapter_page_break": true, "library_dirs": ["/books", "/more"]}`)
+
+	prefs, err := LoadPreferences()
+	if err != nil {
+		t.Fatalf("LoadPreferences: %v", err)
+	}
+	if !prefs.Hyphenation || !prefs.ChapterPageBreak {
+		t.Fatalf("set flags were lost: %+v", prefs)
+	}
+	if prefs.FirstLineIndent {
+		t.Fatal("unset first_line_indent did not keep its false default")
+	}
+	if !slices.Equal(prefs.LibraryDirs, []string{"/books", "/more"}) {
+		t.Fatalf("library_dirs = %#v", prefs.LibraryDirs)
+	}
+	if prefs.Theme != "auto" {
+		t.Fatalf("unset theme did not keep its default: %q", prefs.Theme)
+	}
+}
+
+func TestLibraryDirsValidation(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(*Preferences)
+		ok     bool
+	}{
+		{"default nil", func(p *Preferences) {}, true},
+		{"empty list", func(p *Preferences) { p.LibraryDirs = []string{} }, true},
+		{"one dir", func(p *Preferences) { p.LibraryDirs = []string{"/books"} }, true},
+		{"two dirs", func(p *Preferences) { p.LibraryDirs = []string{"/books", "~/calibre"} }, true},
+		{"empty entry", func(p *Preferences) { p.LibraryDirs = []string{"/books", ""} }, false},
+		{"whitespace entry", func(p *Preferences) { p.LibraryDirs = []string{"  \t"} }, false},
+		{"nul byte", func(p *Preferences) { p.LibraryDirs = []string{"/books\x00"} }, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := DefaultPreferences()
+			tc.mutate(&p)
+			if err := p.Validate(); (err == nil) != tc.ok {
+				t.Fatalf("Validate() error = %v, want ok=%v", err, tc.ok)
+			}
+		})
+	}
+}
+
+func TestTerminalThemeIsAccepted(t *testing.T) {
+	useHome(t)
+	prefs := DefaultPreferences()
+	prefs.Theme = "terminal"
+	if err := prefs.Validate(); err != nil {
+		t.Fatalf("Validate rejected terminal theme: %v", err)
+	}
+	if err := prefs.Save(); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	got, err := LoadPreferences()
+	if err != nil {
+		t.Fatalf("LoadPreferences: %v", err)
+	}
+	if got.Theme != "terminal" {
+		t.Fatalf("theme = %q, want terminal", got.Theme)
+	}
+}
+
+func TestNewReservedKeysAreBlockedForNavigation(t *testing.T) {
+	newKeys := []string{"m", "B", "v", "Q", "t", "/", "[", "]", "tab", "backspace"}
+	for _, key := range newKeys {
+		if !slices.Contains(ReservedKeys, key) {
+			t.Fatalf("ReservedKeys is missing %q", key)
+		}
+		p := DefaultPreferences()
+		p.NavigationKeys.NextPage = key
+		if err := p.Validate(); err == nil {
+			t.Fatalf("Validate accepted reserved key %q as next_page", key)
+		}
 	}
 }

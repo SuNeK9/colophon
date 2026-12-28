@@ -37,6 +37,10 @@ type Preferences struct {
 	CloudAutoRefresh bool           `json:"cloud_auto_refresh"`
 	CloudSync        bool           `json:"cloud_sync"`
 	CloudTimeoutSecs int            `json:"cloud_timeout_seconds"`
+	Hyphenation      bool           `json:"hyphenation"`
+	FirstLineIndent  bool           `json:"first_line_indent"`
+	ChapterPageBreak bool           `json:"chapter_page_break"`
+	LibraryDirs      []string       `json:"library_dirs"`
 }
 
 // NavigationKeys are the reader keys for paging and line movement. Each value
@@ -51,7 +55,7 @@ type NavigationKeys struct {
 
 // Option lists. The settings screen cycles through these in order.
 var (
-	Themes        = []string{"auto", "dark", "light", "sepia"}
+	Themes        = []string{"auto", "dark", "light", "sepia", "terminal"}
 	Accents       = []string{"blue", "green", "amber", "purple", "rose"}
 	ReadingModes  = []string{"page", "scroll"}
 	Alignments    = []string{"left", "justify"}
@@ -59,7 +63,7 @@ var (
 	LibrarySorts  = []string{"recent", "title", "author"}
 	ImageModes    = []string{"color", "grayscale", "captions", "hidden"}
 	ImageBackends = []string{"auto", "blocks"}
-	ReservedKeys  = []string{"q", "esc", "ctrl+c", "C", "?", "S", "P", "I", "n", "p", "g", "G", "o", "c", "l", "r", "enter", "pgup", "pgdown", "up", "down", "left", "right", "d", "u"}
+	ReservedKeys  = []string{"q", "esc", "ctrl+c", "C", "?", "S", "P", "I", "n", "p", "g", "G", "o", "c", "l", "r", "enter", "pgup", "pgdown", "up", "down", "left", "right", "d", "u", "m", "B", "v", "Q", "t", "/", "[", "]", "tab", "backspace"}
 )
 
 const defaultKeyName = "space"
@@ -195,6 +199,14 @@ func (p Preferences) Validate() error {
 	}
 	if err := inRange("cloud_timeout_seconds", p.CloudTimeoutSecs, CloudTimeoutMinSecs, CloudTimeoutMaxSecs); err != nil {
 		return err
+	}
+	for i, dir := range p.LibraryDirs {
+		if strings.TrimSpace(dir) == "" {
+			return fmt.Errorf("library_dirs[%d] must not be empty", i)
+		}
+		if strings.IndexByte(dir, 0) >= 0 {
+			return fmt.Errorf("library_dirs[%d] must not contain a NUL byte", i)
+		}
 	}
 	return p.NavigationKeys.validate()
 }
