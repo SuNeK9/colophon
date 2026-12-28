@@ -90,8 +90,6 @@ func parseEPUB(data []byte, ptr *epubPointer) (*BookContent, Bookmark, error) {
 	// skipped item does not shift the pointer.
 	opfDir := filepath.Dir(opfPath)
 	var chapters []Chapter
-	var chapterPaths []string
-	var chapterIDs []map[string]int
 	for _, item := range opf.spine {
 		entry, ok := opf.manifest[item.idref]
 		if !ok {
@@ -116,7 +114,15 @@ func parseEPUB(data []byte, ptr *epubPointer) (*BookContent, Bookmark, error) {
 			}
 			continue // skip problematic chapters
 		}
-		ch := Chapter{Title: xc.title, Lines: xc.lines, Kinds: xc.kinds, Spans: xc.spans, anchors: xc.anchors}
+		ch := Chapter{
+			Title:   xc.title,
+			Lines:   xc.lines,
+			Kinds:   xc.kinds,
+			Spans:   xc.spans,
+			anchors: xc.anchors,
+			source:  contentPath,
+			ids:     xc.ids,
+		}
 		if len(ch.Lines) == 0 && len(xc.images) > 0 {
 			ch.Lines = []string{""}
 			ch.Kinds = []LineKind{LineBody}
@@ -139,12 +145,17 @@ func parseEPUB(data []byte, ptr *epubPointer) (*BookContent, Bookmark, error) {
 			}
 		}
 		chapters = append(chapters, ch)
-		chapterPaths = append(chapterPaths, contentPath)
-		chapterIDs = append(chapterIDs, xc.ids)
 	}
 
 	if len(chapters) == 0 {
 		return nil, bm, fmt.Errorf("no readable chapters found")
+	}
+
+	chapterPaths := make([]string, len(chapters))
+	chapterIDs := make([]map[string]int, len(chapters))
+	for i, ch := range chapters {
+		chapterPaths[i] = ch.source
+		chapterIDs[i] = ch.ids
 	}
 
 	content := &BookContent{

@@ -1,6 +1,10 @@
 package reader
 
-import "strings"
+import (
+	"net/url"
+	"path"
+	"strings"
+)
 
 // Chapter represents a single chapter of a book.
 type Chapter struct {
@@ -15,13 +19,21 @@ type Chapter struct {
 	// without an EPUB source, and for documents whose markup could not be
 	// matched to their text exactly.
 	anchors *anchorTable
+	// source is the EPUB content path of the chapter, such as
+	// "OEBPS/ch1.xhtml". It is empty for other book formats.
+	source string
+	// ids maps an id attribute of the chapter document to the body line the
+	// element starts on.
+	ids map[string]int
 }
 
 // Span marks a styled byte range inside one body line. Start and End are byte
-// offsets into the line, End exclusive.
+// offsets into the line, End exclusive. Link is the href of the enclosing
+// anchor, if any.
 type Span struct {
 	Start, End          int
 	Italic, Bold, Under bool
+	Link                string
 }
 
 // titleHeight is the number of virtual lines a chapter title occupies when
@@ -58,6 +70,7 @@ const (
 	LineAttribution                 // the source line under a quotation
 	LineCaption                     // a figure or table caption
 	LineEpigraph                    // a short passage set entirely in italics
+	LinePullQuote                   // a quotation pulled out of the text
 )
 
 // KindAt returns the kind of a body line. Lines without a recorded kind are
@@ -148,6 +161,99 @@ func (bc *BookContent) LocateFraction(percent int) (chapterIdx, lineOffset int) 
 	percent = min(max(percent, 0), 100)
 	global := min(percent*total/100, total-1)
 	return bc.PositionToChapter(global)
+}
+
+// ResolveLink maps a link href found in a chapter to the chapter and body line
+// it names. href may be a same-chapter fragment, a relative path with an
+// optional fragment, or a percent-encoded path. External links and links to
+// documents that are not readable chapters report ok=false. A link without a
+// fragment, or with a fragment the target document does not have, resolves to
+// line -1, the start of the chapter.
+func (bc *BookContent) ResolveLink(fromChapter int, href string) (chapter, line int, ok bool) {
+	if bc == nil || fromChapter < 0 || fromChapter >= len(bc.Chapters) {
+		return 0, 0, false
+	}
+	href = strings.TrimSpace(href)
+	if href == "" || externalLink(href) {
+		return 0, 0, false
+	}
+	source := bc.Chapters[fromChapter].source
+	if source == "" {
+		return 0, 0, false
+	}
+	pathPart, fragment, _ := strings.Cut(href, "#")
+	if decoded, err := url.PathUnescape(pathPart); err == nil {
+		pathPart = decoded
+	}
+	if decoded, err := url.PathUnescape(fragment); err == nil {
+		fragment = decoded
+	}
+	target := fromChapter
+	if pathPart != "" {
+		want := path.Clean(path.Join(path.Dir(source), pathPart))
+		target = -1
+		for i, ch := range bc.Chapters {
+			if ch.source != "" && path.Clean(ch.source) == want {
+				target = i
+				break
+			}
+		}
+		if target < 0 {
+			base := path.Base(want)
+			matches := 0
+			for i, ch := range bc.Chapters {
+				if ch.source == "" || path.Base(path.Clean(ch.source)) != base {
+					continue
+				}
+				target = i
+				matches++
+			}
+			if matches != 1 {
+				return 0, 0, false
+			}
+		}
+	}
+	if fragment == "" {
+		return target, -1, true
+	}
+	if line, ok := bc.Chapters[target].ids[fragment]; ok {
+		return target, line, true
+	}
+	return target, -1, true
+}
+
+// externalLink reports whether href names a resource outside the book, such
+// as http:, https:, mailto: or tel:. A colon before any path, query or
+// fragment character starts a scheme.
+func externalLink(href string) bool {
+	if strings.Contains(href, "://") {
+		return true
+	}
+	for i := range len(href) {
+		switch href[i] {
+		case '/', '?', '#':
+			return false
+		case ':':
+			if i == 0 || !isSchemeStart(href[0]) {
+				return false
+			}
+			for j := 1; j < i; j++ {
+				if !isSchemeChar(href[j]) {
+					return false
+				}
+			}
+			return true
+		}
+	}
+	return false
+}
+
+func isSchemeStart(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+func isSchemeChar(c byte) bool {
+	return isSchemeStart(c) || c >= '0' && c <= '9' || c == '+' || c == '-' || c == '.'
 }
 
 // WrapLine breaks a long line into multiple lines of maxWidth (rune-based,

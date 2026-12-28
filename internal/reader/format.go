@@ -298,7 +298,7 @@ func (l *styledLine) finish() (string, []Span) {
 		if start >= stop {
 			continue
 		}
-		mergeSpan(&spans, Span{Start: start, End: stop, Italic: sp.Italic, Bold: sp.Bold, Under: sp.Under})
+		mergeSpan(&spans, Span{Start: start, End: stop, Italic: sp.Italic, Bold: sp.Bold, Under: sp.Under, Link: sp.Link})
 	}
 	return raw[lead:end], spans
 }
@@ -306,7 +306,7 @@ func (l *styledLine) finish() (string, []Span) {
 func mergeSpan(spans *[]Span, sp Span) {
 	if n := len(*spans); n > 0 {
 		last := &(*spans)[n-1]
-		if last.End == sp.Start && last.Italic == sp.Italic && last.Bold == sp.Bold && last.Under == sp.Under {
+		if last.End == sp.Start && last.Italic == sp.Italic && last.Bold == sp.Bold && last.Under == sp.Under && last.Link == sp.Link {
 			last.End = sp.End
 			return
 		}

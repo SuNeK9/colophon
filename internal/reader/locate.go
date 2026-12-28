@@ -32,6 +32,7 @@ type srcNode struct {
 	name       string // lower-case local name of an element
 	id         string // id attribute of an element
 	class      string // class attribute of an element
+	href       string // href attribute of an anchor
 	text       string // character data of a text node
 	src, alt   string
 	imageSteps []cfiStep
@@ -54,7 +55,10 @@ func fromHTML(n *html.Node) *srcNode {
 				s.id = a.Val
 			case "class":
 				s.class = a.Val
-			case "href", "src":
+			case "href":
+				s.href = a.Val
+				s.src = a.Val
+			case "src":
 				s.src = a.Val
 			case "alt", "title":
 				s.alt = a.Val
@@ -108,7 +112,11 @@ func parseXHTML(data []byte) (*srcNode, error) {
 				if a.Name.Space == "" && a.Name.Local == "id" {
 					n.id = a.Value
 				}
-				if a.Name.Local == "src" || a.Name.Local == "href" {
+				if a.Name.Local == "src" {
+					n.src = a.Value
+				}
+				if a.Name.Local == "href" {
+					n.href = a.Value
 					n.src = a.Value
 				}
 				if a.Name.Local == "alt" || a.Name.Local == "title" {
@@ -160,12 +168,14 @@ type flowWalk struct {
 	block     *srcNode
 	quote     *srcNode
 	caption   *srcNode
+	pullQuote *srcNode
 	lineKind  LineKind
 	emphasis  int
 	strong    int
 	underline int
 	italics   bool
 	plain     bool
+	link      string
 
 	// pendingSpace remembers whitespace seen between two text chunks, so the
 	// next chunk starts with a space without adding one where the markup
@@ -207,8 +217,15 @@ func (f *flowWalk) flush() {
 	if f.cur.Len() == 0 {
 		return
 	}
-	line := strings.TrimSpace(f.cur.String())
+	raw := f.cur.String()
 	f.cur.Reset()
+	left := strings.TrimLeftFunc(raw, unicode.IsSpace)
+	lead := len(raw) - len(left)
+	line := strings.TrimRightFunc(left, unicode.IsSpace)
+	end := lead + len(line)
+	if len(f.curSpans) > 0 && (lead != 0 || end != len(raw)) {
+		f.curSpans = clipSpans(f.curSpans, lead, end)
+	}
 	kind := f.lineKind
 	switch {
 	case kind == LineQuote && isAttribution(line):
@@ -224,18 +241,41 @@ func (f *flowWalk) flush() {
 
 // addSpan records the styled range that was just written to the pending line.
 // Neighbouring ranges with the same style become one span.
-func (f *flowWalk) addSpan(start, end int, italic, bold, underline bool) {
-	if start >= end || (!italic && !bold && !underline) {
+func (f *flowWalk) addSpan(start, end int, italic, bold, underline bool, link string) {
+	if start >= end || (!italic && !bold && !underline && link == "") {
 		return
 	}
 	if n := len(f.curSpans); n > 0 {
 		last := &f.curSpans[n-1]
-		if last.End == start && last.Italic == italic && last.Bold == bold && last.Under == underline {
+		if last.End == start && last.Italic == italic && last.Bold == bold && last.Under == underline && last.Link == link {
 			last.End = end
 			return
 		}
 	}
-	f.curSpans = append(f.curSpans, Span{Start: start, End: end, Italic: italic, Bold: bold, Under: underline})
+	f.curSpans = append(f.curSpans, Span{Start: start, End: end, Italic: italic, Bold: bold, Under: underline, Link: link})
+}
+
+// clipSpans trims span ranges to the kept part of a line, raw[lead:end], and
+// shifts them to offsets from the start of the trimmed line.
+func clipSpans(spans []Span, lead, end int) []Span {
+	var clipped []Span
+	for _, sp := range spans {
+		start := max(sp.Start, lead) - lead
+		stop := min(sp.End, end) - lead
+		if start >= stop {
+			continue
+		}
+		sp.Start, sp.End = start, stop
+		if n := len(clipped); n > 0 {
+			last := &clipped[n-1]
+			if last.End == sp.Start && last.Italic == sp.Italic && last.Bold == sp.Bold && last.Under == sp.Under && last.Link == sp.Link {
+				last.End = sp.End
+				continue
+			}
+		}
+		clipped = append(clipped, sp)
+	}
+	return clipped
 }
 
 // collapseSpace turns text into its reading form: runs of whitespace become
@@ -272,6 +312,9 @@ func (f *flowWalk) startKind() LineKind {
 	if f.caption != nil {
 		return LineCaption
 	}
+	if f.pullQuote != nil {
+		return LinePullQuote
+	}
 	if kind := classKind(f.block); kind != LineBody {
 		return kind
 	}
@@ -294,13 +337,20 @@ func classKind(n *srcNode) LineKind {
 	if n == nil {
 		return LineBody
 	}
-	for _, name := range strings.Fields(strings.ToLower(n.class)) {
+	names := strings.Fields(strings.ToLower(n.class))
+	for _, name := range names {
+		switch name {
+		case "pullquote", "pull-quote", "pull_quote", "quotebox", "quote-box", "quote_box":
+			return LinePullQuote
+		}
+	}
+	for _, name := range names {
 		switch name {
 		case "epigraph":
 			return LineEpigraph
 		case "caption", "figcaption", "figure-caption":
 			return LineCaption
-		case "quote", "blockquote", "pullquote", "pull-quote", "quotebox", "quote-box":
+		case "quote", "blockquote":
 			return LineQuote
 		case "attribution", "cite", "source":
 			return LineAttribution
@@ -379,7 +429,7 @@ func (f *flowWalk) text(n *srcNode, index, before int) {
 	}
 	start := f.cur.Len()
 	f.cur.WriteString(t)
-	f.addSpan(start, f.cur.Len(), f.emphasis > 0, f.strong > 0, f.underline > 0)
+	f.addSpan(start, f.cur.Len(), f.emphasis > 0, f.strong > 0, f.underline > 0, f.link)
 	f.pendingSpace = trailing
 }
 
@@ -411,6 +461,10 @@ func (f *flowWalk) element(n *srcNode) {
 	if n.name == "blockquote" || classKind(n) == LineQuote {
 		f.quote = n
 	}
+	previousPullQuote := f.pullQuote
+	if classKind(n) == LinePullQuote {
+		f.pullQuote = n
+	}
 	previousCaption := f.caption
 	if n.name == "figcaption" || n.name == "caption" {
 		f.caption = n
@@ -423,9 +477,13 @@ func (f *flowWalk) element(n *srcNode) {
 	if strong {
 		f.strong++
 	}
-	underline := n.name == "a" && n.src != "" || n.name == "u"
+	underline := (n.name == "a" && n.href != "") || n.name == "u"
 	if underline {
 		f.underline++
+	}
+	previousLink := f.link
+	if n.name == "a" && n.href != "" {
+		f.link = n.href
 	}
 	f.children(n)
 	if emphasis {
@@ -437,7 +495,9 @@ func (f *flowWalk) element(n *srcNode) {
 	if underline {
 		f.underline--
 	}
+	f.link = previousLink
 	f.quote = previousQuote
+	f.pullQuote = previousPullQuote
 	f.caption = previousCaption
 	if isBlockElement(n.name) {
 		f.flush()

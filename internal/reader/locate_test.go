@@ -237,15 +237,15 @@ func TestInlineMarkupKeepsSpacingAndRecordsSpans(t *testing.T) {
 		return 0
 	}
 	cases := []struct {
-		line, word          string
+		line, word, link    string
 		italic, bold, under bool
 		wantSpans           int
 	}{
-		{"She said yes, and then left.", "yes", true, false, false, 2},
-		{"She said yes, and then left.", "left", false, true, false, 2},
-		{"A word—and another.", "word", true, false, false, 1},
-		{"Click this link now.", "this link", false, false, true, 1},
-		{"unreadable", "read", true, false, false, 1},
+		{"She said yes, and then left.", "yes", "", true, false, false, 2},
+		{"She said yes, and then left.", "left", "", false, true, false, 2},
+		{"A word—and another.", "word", "", true, false, false, 1},
+		{"Click this link now.", "this link", "x", false, false, true, 1},
+		{"unreadable", "read", "", true, false, false, 1},
 	}
 	for _, tc := range cases {
 		index := lineOf(tc.line)
@@ -255,7 +255,7 @@ func TestInlineMarkupKeepsSpacingAndRecordsSpans(t *testing.T) {
 			continue
 		}
 		start := strings.Index(tc.line, tc.word)
-		want := Span{Start: start, End: start + len(tc.word), Italic: tc.italic, Bold: tc.bold, Under: tc.under}
+		want := Span{Start: start, End: start + len(tc.word), Italic: tc.italic, Bold: tc.bold, Under: tc.under, Link: tc.link}
 		found := false
 		for _, span := range spans {
 			if span == want {
@@ -269,5 +269,57 @@ func TestInlineMarkupKeepsSpacingAndRecordsSpans(t *testing.T) {
 	// A line without styled markup carries no spans.
 	if spans := ch.SpansAt(0); len(spans) != 0 {
 		t.Errorf("plain line has spans %+v", spans)
+	}
+}
+
+func TestPullQuoteKindsKeepLineCounts(t *testing.T) {
+	paragraphs := []string{
+		"Inside the pull quote.",
+		"Also a pull quote.",
+		"Another pull quote.",
+		"Boxed pull quote.",
+		"Underscored pull quote.",
+		"Quoted box.",
+		"Not a pull quote.",
+	}
+	styledBody := `<div class="pull-quote"><p>` + paragraphs[0] + `</p></div>` +
+		`<blockquote class="pullquote"><p>` + paragraphs[1] + `</p></blockquote>` +
+		`<div class="pull_quote"><p>` + paragraphs[2] + `</p></div>` +
+		`<div class="quote-box"><p>` + paragraphs[3] + `</p></div>` +
+		`<div class="quote_box"><p>` + paragraphs[4] + `</p></div>` +
+		`<div class="quotebox"><p>` + paragraphs[5] + `</p></div>` +
+		`<div class="ordinary"><p>` + paragraphs[6] + `</p></div>`
+	plainBody := `<div><p>` + paragraphs[0] + `</p></div>` +
+		`<blockquote><p>` + paragraphs[1] + `</p></blockquote>` +
+		`<div><p>` + paragraphs[2] + `</p></div>` +
+		`<div><p>` + paragraphs[3] + `</p></div>` +
+		`<div><p>` + paragraphs[4] + `</p></div>` +
+		`<div><p>` + paragraphs[5] + `</p></div>` +
+		`<div><p>` + paragraphs[6] + `</p></div>`
+
+	styledContent, err := ParseEPUB(buildEPUB(t, map[string]string{"one": testXHTML("T", styledBody)}, []string{"one"}))
+	if err != nil {
+		t.Fatalf("ParseEPUB styled: %v", err)
+	}
+	plainContent, err := ParseEPUB(buildEPUB(t, map[string]string{"one": testXHTML("T", plainBody)}, []string{"one"}))
+	if err != nil {
+		t.Fatalf("ParseEPUB plain: %v", err)
+	}
+	styled, plain := styledContent.Chapters[0], plainContent.Chapters[0]
+	if len(styled.Lines) != len(plain.Lines) {
+		t.Fatalf("pull-quote classes changed line count: %d vs %d", len(styled.Lines), len(plain.Lines))
+	}
+	for i := range paragraphs {
+		index := lineIndex(styled, paragraphs[i])
+		if index < 0 {
+			t.Fatalf("line %q is missing; chapter lines are %q", paragraphs[i], styled.Lines)
+		}
+		want := LinePullQuote
+		if i == len(paragraphs)-1 {
+			want = LineBody
+		}
+		if got := styled.KindAt(index); got != want {
+			t.Errorf("line %q kind = %d, want %d", paragraphs[i], got, want)
+		}
 	}
 }
