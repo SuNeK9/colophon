@@ -11,7 +11,8 @@ item only when the evidence exists in the repository or a release.
 - [ ] README: hero screenshot, one-line install, feature list, keybindings, comparison table
 - [x] `docs/` runbook: keybindings, formats, memory, sync, Omarchy setup
 - [x] `CONTRIBUTING.md` and issue templates
-- [ ] Demo recording (real PTY cast or GIF) in `docs/assets/`
+- [x] Real PTY capture in `docs/assets/reader-demo.ansi`
+- [ ] Animated GIF or VHS recording for the README and X thread
 
 ## Release engineering
 

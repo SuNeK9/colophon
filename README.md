@@ -239,6 +239,10 @@ Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md), open an
 issue with the templates, or send a pull request with one focused change.
 See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
+A raw terminal capture of a real session is in
+[docs/assets/reader-demo.ansi](docs/assets/reader-demo.ansi). Replay it with
+`cat docs/assets/reader-demo.ansi` in a terminal.
+
 ## Honest limits
 
 - PDF text extraction depends on `pdftotext`; layout fidelity varies.
