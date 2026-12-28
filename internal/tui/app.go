@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -14,6 +15,8 @@ import (
 
 	"github.com/aliefe04/colophon/internal/api"
 	"github.com/aliefe04/colophon/internal/config"
+	"github.com/aliefe04/colophon/internal/library"
+	"github.com/aliefe04/colophon/internal/opds"
 	"github.com/aliefe04/colophon/internal/reader"
 )
 
@@ -26,7 +29,19 @@ const (
 	screenReader
 	screenResume
 	screenSettings
+	screenShelf
+	screenOPDS
 )
+
+// StartOptions selects the first screen. OpenPath or OpenBytes opens a book
+// directly in the reader; LibraryDir shows one folder in the shelf instead of
+// the configured library folders.
+type StartOptions struct {
+	OpenPath   string
+	OpenBytes  []byte
+	OpenName   string
+	LibraryDir string
+}
 
 type App struct {
 	screen         screen
@@ -36,7 +51,11 @@ type App struct {
 	reader         tea.Model
 	resume         tea.Model
 	settings       tea.Model
+	shelf          tea.Model
+	opds           tea.Model
 	settingsOrigin screen
+	readerOrigin   screen
+	libraryDir     string
 	prefs          config.Preferences
 	prefsErr       error
 	client         *api.Client
@@ -49,6 +68,10 @@ type App struct {
 }
 
 func NewApp() (*App, error) {
+	return NewAppWithOptions(StartOptions{})
+}
+
+func NewAppWithOptions(opts StartOptions) (*App, error) {
 	cfg, err := config.Load()
 	if err != nil {
 		return nil, err
@@ -62,23 +85,44 @@ func NewApp() (*App, error) {
 	client := api.New()
 
 	app := &App{
-		client: client,
-		cfg:    cfg,
+		client:     client,
+		cfg:        cfg,
+		libraryDir: opts.LibraryDir,
 	}
 	app.prefs, app.prefsErr = config.LoadPreferences()
 	applyTheme(app.prefs)
 
-	if cfg.IsLoggedIn() {
-		app.screen = screenLibrary
-		app.library = newLibraryModel(client, cfg)
+	if opts.OpenPath != "" || opts.OpenBytes != nil {
+		msg, err := startOpenBook(opts)
+		if err != nil {
+			return nil, err
+		}
+		r := newReaderSession(msg, nil, 0, 0)
+		r.applyPreferences(app.preferences())
+		r.setBookContext(msg.BookAuthor, msg.BookPath)
+		app.screen = screenReader
+		app.reader = r
+		app.readerOrigin = screenShelf
 	} else {
-		app.screen = screenLogin
-		app.login = newLoginModel(client, cfg)
+		app.screen = screenShelf
+		app.shelf = app.sized(newShelfModel(app.shelfDirs(), app.preferences()))
 	}
-	app.applyPreferences(app.prefs)
+	app.applyPreferences(app.preferences())
 	resetOriginalExports()
 
 	return app, nil
+}
+
+// Run starts the terminal program with the given start options.
+func Run(opts StartOptions) error {
+	app, err := NewAppWithOptions(opts)
+	if err != nil {
+		return err
+	}
+	defer app.Close()
+	p := tea.NewProgram(app, app.ProgramOptions()...)
+	_, err = p.Run()
+	return err
 }
 
 func (a *App) Init() tea.Cmd {
@@ -90,6 +134,10 @@ func (a *App) Init() tea.Cmd {
 		cmd = a.library.Init()
 	case screenDetail:
 		cmd = a.detail.Init()
+	case screenShelf:
+		cmd = a.shelf.Init()
+	case screenOPDS:
+		cmd = a.opds.Init()
 	}
 	support := requestImageSupportCmd()
 	if cmd == nil {
@@ -125,8 +173,14 @@ func (a *App) Close() error {
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
-		if msg.String() == "S" && (a.screen == screenReader || a.screen == screenLibrary || a.screen == screenDetail) {
+		if msg.String() == "S" && (a.screen == screenReader || a.screen == screenLibrary || a.screen == screenDetail || a.screen == screenShelf || a.screen == screenOPDS) {
 			if library, ok := a.library.(libraryModel); ok && a.screen == screenLibrary && library.filterMode {
+				return a, a.dispatch(msg)
+			}
+			if shelf, ok := a.shelf.(shelfModel); ok && a.screen == screenShelf && (shelf.filterMode || shelf.addMode) {
+				return a, a.dispatch(msg)
+			}
+			if o, ok := a.opds.(opdsModel); ok && a.screen == screenOPDS && o.addMode {
 				return a, a.dispatch(msg)
 			}
 			if r, ok := a.reader.(readerModel); ok && a.screen == screenReader && r.phase == phaseSyncing {
@@ -137,6 +191,31 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.screen = screenSettings
 			return a, nil
 		}
+	case sourceSwitchMsg:
+		return a.switchSource()
+	case shelfAddDirRequest:
+		prefs := a.preferences()
+		dir := strings.TrimSpace(msg.dir)
+		if dir == "" {
+			return a, nil
+		}
+		dir = filepath.Clean(dir)
+		found := false
+		for _, d := range prefs.LibraryDirs {
+			if d == dir {
+				found = true
+				break
+			}
+		}
+		if !found {
+			prefs.LibraryDirs = append(append([]string(nil), prefs.LibraryDirs...), dir)
+		}
+		saveErr := prefs.Save()
+		if saveErr == nil {
+			a.prefs = prefs
+			a.prefsErr = nil
+		}
+		return a, update(&a.shelf, shelfAddedMsg{dir: dir, saveErr: saveErr})
 	case settingsClosedMsg:
 		a.screen = a.settingsOrigin
 		if msg.saved {
@@ -212,8 +291,22 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case readerLeftMsg:
-		// The reader's session is over. The library shows the notice, and a
-		// confirmed Cloud state updates the book in the list.
+		// The reader's session is over. A book opened from the shelf or the
+		// OPDS browser returns to the shelf, which refreshes saved progress.
+		if a.readerOrigin == screenShelf || a.readerOrigin == screenOPDS {
+			a.screen = screenShelf
+			var cmd tea.Cmd
+			if _, ok := a.shelf.(shelfModel); !ok {
+				cmd = a.ensureShelf()
+			}
+			cmd = tea.Batch(cmd, update(&a.shelf, msg))
+			if a.opds != nil {
+				cmd = tea.Batch(cmd, update(&a.opds, msg))
+			}
+			return a, cmd
+		}
+		// The library shows the notice, and a confirmed Cloud state updates the
+		// book in the list.
 		a.screen = screenLibrary
 		return a, update(&a.library, msg)
 
@@ -266,6 +359,10 @@ func (a *App) dispatch(msg tea.Msg) tea.Cmd {
 		return update(&a.resume, msg)
 	case screenSettings:
 		return update(&a.settings, msg)
+	case screenShelf:
+		return update(&a.shelf, msg)
+	case screenOPDS:
+		return update(&a.opds, msg)
 	}
 	return nil
 }
@@ -280,6 +377,8 @@ func (a *App) broadcast(msg tea.Msg) tea.Cmd {
 		update(&a.reader, msg),
 		update(&a.resume, msg),
 		update(&a.settings, msg),
+		update(&a.shelf, msg),
+		update(&a.opds, msg),
 	)
 }
 
@@ -329,6 +428,7 @@ func newReaderSession(msg OpenBookMsg, chosen *resumePoint, width, height int) r
 		pos = chosen.position(msg.BookHash)
 	}
 	r := newReaderModel(msg.Content, msg.BookHash, msg.BookTitle, pos, width, height)
+	r.setBookContext(msg.BookAuthor, msg.BookPath)
 	if chosen != nil && chosen.isImage {
 		r.locateImage(chosen.chapter, chosen.imageIndex)
 	}
@@ -354,6 +454,9 @@ func (a *App) showReader(r readerModel) (tea.Model, tea.Cmd) {
 	if old, ok := a.reader.(readerModel); ok {
 		old.invalidate()
 	}
+	if a.screen != screenReader && a.screen != screenSettings {
+		a.readerOrigin = a.screen
+	}
 	r.setImageSupport(a.protocol, a.cellW, a.cellH)
 	r.applyPreferences(a.preferences())
 	var cmd tea.Cmd
@@ -368,6 +471,10 @@ func (a *App) showReader(r readerModel) (tea.Model, tea.Cmd) {
 // cancelOpen returns to the screen that started an open. Nothing is read or
 // saved.
 func (a *App) cancelOpen(origin screen) (tea.Model, tea.Cmd) {
+	if origin == screenShelf || origin == screenOPDS {
+		a.screen = screenShelf
+		return a, tea.Batch(update(&a.shelf, openCancelledMsg{}), update(&a.opds, openCancelledMsg{}))
+	}
 	if origin == screenDetail {
 		a.screen = screenDetail
 	} else {
@@ -386,6 +493,14 @@ func (a *App) deliverOpenError(msg OpenBookMsg) tea.Cmd {
 	case screenDetail:
 		if d, ok := a.detail.(detailModel); ok && d.book.FastHash == msg.BookHash {
 			return update(&a.detail, msg)
+		}
+	case screenShelf:
+		if a.shelf != nil {
+			return update(&a.shelf, msg)
+		}
+	case screenOPDS:
+		if a.opds != nil {
+			return update(&a.opds, msg)
 		}
 	}
 	return nil
@@ -460,13 +575,99 @@ func (a *App) View() tea.View {
 	} else {
 		view.MouseMode = tea.MouseModeNone
 	}
-	if a.screen == screenReader {
+	switch a.screen {
+	case screenReader:
 		if r, ok := a.reader.(interface{ viewImages() []tea.Image }); ok {
 			view.Images = r.viewImages()
+		}
+	case screenShelf:
+		if s, ok := a.shelf.(interface{ viewImages() []tea.Image }); ok {
+			view.Images = s.viewImages()
 		}
 	}
 	view.WindowTitle = "colophon"
 	return view
+}
+
+// sourceSwitchMsg asks the app to show the next source. The shelf cycles to
+// PocketBook Cloud, the library to OPDS, and OPDS back to the shelf.
+type sourceSwitchMsg struct{}
+
+// switchSource moves between the local shelf, the Cloud library, the OPDS
+// browser, and the login screen shown when Cloud has no stored session.
+func (a *App) switchSource() (tea.Model, tea.Cmd) {
+	switch a.screen {
+	case screenShelf:
+		if a.cfg != nil && a.cfg.IsLoggedIn() {
+			if a.library == nil {
+				a.library = a.sized(newLibraryModel(a.client, a.cfg))
+			}
+			a.screen = screenLibrary
+			return a, a.library.Init()
+		}
+		if a.login == nil {
+			a.login = a.sized(newLoginModel(a.client, a.cfg))
+		}
+		a.screen = screenLogin
+		return a, a.login.Init()
+	case screenLibrary:
+		if a.opds == nil {
+			a.opds = a.sized(newOPDSModel(opds.NewClient(2*time.Minute), a.preferences(), a.opdsDownloadDir()))
+		}
+		a.screen = screenOPDS
+		return a, a.opds.Init()
+	case screenOPDS:
+		a.screen = screenShelf
+		if _, ok := a.shelf.(shelfModel); !ok {
+			return a, a.ensureShelf()
+		}
+		return a, nil
+	case screenLogin:
+		a.screen = screenShelf
+		if _, ok := a.shelf.(shelfModel); !ok {
+			return a, a.ensureShelf()
+		}
+		return a, nil
+	}
+	return a, nil
+}
+
+// shelfDirs returns the folders the shelf scans: the launch override, the
+// configured library folders, or the default folders.
+func (a *App) shelfDirs() []string {
+	if a.libraryDir != "" {
+		return []string{a.libraryDir}
+	}
+	prefs := a.preferences()
+	if len(prefs.LibraryDirs) > 0 {
+		return append([]string(nil), prefs.LibraryDirs...)
+	}
+	return library.DefaultDirs()
+}
+
+// ensureShelf creates the shelf model when it does not exist yet and starts
+// its scan. It returns nil when the shelf already exists.
+func (a *App) ensureShelf() tea.Cmd {
+	if _, ok := a.shelf.(shelfModel); ok {
+		return nil
+	}
+	a.shelf = a.sized(newShelfModel(a.shelfDirs(), a.preferences()))
+	return a.shelf.Init()
+}
+
+// opdsDownloadDir is the first folder of the shelf configuration.
+func (a *App) opdsDownloadDir() string {
+	if a.libraryDir != "" {
+		return a.libraryDir
+	}
+	prefs := a.preferences()
+	if len(prefs.LibraryDirs) > 0 {
+		return prefs.LibraryDirs[0]
+	}
+	if dirs := library.DefaultDirs(); len(dirs) > 0 {
+		return dirs[0]
+	}
+	return "."
 }
 
 func (a *App) render() string {
@@ -484,6 +685,10 @@ func (a *App) render() string {
 		view = renderScreen(a.resume)
 	case screenSettings:
 		view = renderScreen(a.settings)
+	case screenShelf:
+		view = renderScreen(a.shelf)
+	case screenOPDS:
+		view = renderScreen(a.opds)
 	}
 	if a.prefsErr != nil && a.screen != screenSettings {
 		rows := strings.Split(view, "\n")
@@ -493,7 +698,7 @@ func (a *App) render() string {
 			view = strings.Join(rows, "\n")
 		}
 	}
-	if a.preferences().Theme != "auto" {
+	if theme := a.preferences().Theme; theme != "auto" && theme != "terminal" {
 		view = lipgloss.NewStyle().Background(colorBackground).Render(view)
 	}
 	return view

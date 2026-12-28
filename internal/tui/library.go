@@ -174,6 +174,9 @@ func (m libraryModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "q", "esc", "ctrl+c":
 		return m, tea.Quit
 
+	case "tab":
+		return m, func() tea.Msg { return sourceSwitchMsg{} }
+
 	case "R":
 		m.loading = true
 		m.setStatus("", false)

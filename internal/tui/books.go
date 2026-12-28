@@ -2,8 +2,11 @@ package tui
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -67,6 +70,131 @@ func openBookCmd(client *api.Client, token string, book pbc.Book, origin screen)
 		msg.Origin = origin
 		msg.BookHash = book.FastHash
 		return msg
+	}
+}
+
+// hashFileSHA256 streams a file through SHA-256 and returns lowercase hex.
+func hashFileSHA256(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// startOpenBook parses a book passed on the command line or stdin. It returns a
+// descriptive error when the file cannot be parsed or has no readable content.
+func startOpenBook(opts StartOptions) (OpenBookMsg, error) {
+	if opts.OpenPath != "" {
+		content, err := reader.LoadFile(opts.OpenPath)
+		if err != nil {
+			return OpenBookMsg{}, fmt.Errorf("open %s: %w", opts.OpenPath, err)
+		}
+		if content == nil || content.TotalLines() == 0 {
+			return OpenBookMsg{}, fmt.Errorf("open %s: book has no readable content", opts.OpenPath)
+		}
+		id, err := hashFileSHA256(opts.OpenPath)
+		if err != nil {
+			return OpenBookMsg{}, fmt.Errorf("open %s: %w", opts.OpenPath, err)
+		}
+		pos, posErr := reader.LoadPosition(id)
+		if pos != nil {
+			pos.ApplyMigration(content)
+		}
+		savedAt, _ := reader.SavedAt(id)
+		title := content.Title
+		if title == "" {
+			title = filepath.Base(opts.OpenPath)
+		}
+		return OpenBookMsg{
+			Content:         content,
+			BookHash:        id,
+			BookTitle:       title,
+			BookAuthor:      content.Author,
+			BookPath:        opts.OpenPath,
+			Position:        pos,
+			PositionErr:     posErr,
+			PositionSavedAt: savedAt,
+			Origin:          screenShelf,
+		}, nil
+	}
+
+	name := opts.OpenName
+	if name == "" {
+		name = "stdin"
+	}
+	content, err := reader.LoadBytes(opts.OpenBytes, opts.OpenName)
+	if err != nil {
+		return OpenBookMsg{}, fmt.Errorf("open %s: %w", name, err)
+	}
+	if content == nil || content.TotalLines() == 0 {
+		return OpenBookMsg{}, fmt.Errorf("open %s: book has no readable content", name)
+	}
+	sum := sha256.Sum256(opts.OpenBytes)
+	id := hex.EncodeToString(sum[:])
+	pos, posErr := reader.LoadPosition(id)
+	if pos != nil {
+		pos.ApplyMigration(content)
+	}
+	savedAt, _ := reader.SavedAt(id)
+	title := content.Title
+	if title == "" && opts.OpenName != "" {
+		title = filepath.Base(opts.OpenName)
+	}
+	if title == "" {
+		title = "Untitled"
+	}
+	return OpenBookMsg{
+		Content:         content,
+		BookHash:        id,
+		BookTitle:       title,
+		BookAuthor:      content.Author,
+		Position:        pos,
+		PositionErr:     posErr,
+		PositionSavedAt: savedAt,
+		Origin:          screenShelf,
+	}, nil
+}
+
+// openLocalBookMsg parses a local file (for example an OPDS download), hashes
+// its content, loads its saved position, and reports the result. A failure is
+// an OpenBookMsg with Err set and Origin naming the starting screen.
+func openLocalBookMsg(path string, origin screen) OpenBookMsg {
+	content, err := reader.LoadFile(path)
+	if err != nil {
+		return OpenBookMsg{Err: fmt.Errorf("open %s: %w", filepath.Base(path), err), Origin: origin}
+	}
+	if content == nil || content.TotalLines() == 0 {
+		return OpenBookMsg{Err: fmt.Errorf("open %s: book has no readable content", filepath.Base(path)), Origin: origin}
+	}
+	id, err := hashFileSHA256(path)
+	if err != nil {
+		return OpenBookMsg{Err: fmt.Errorf("open %s: %w", filepath.Base(path), err), Origin: origin}
+	}
+	pos, posErr := reader.LoadPosition(id)
+	if pos != nil {
+		pos.ApplyMigration(content)
+	}
+	savedAt, _ := reader.SavedAt(id)
+	title := content.Title
+	if title == "" {
+		title = filepath.Base(path)
+	}
+	return OpenBookMsg{
+		Content:         content,
+		BookHash:        id,
+		BookTitle:       title,
+		BookAuthor:      content.Author,
+		BookPath:        path,
+		Position:        pos,
+		PositionErr:     posErr,
+		PositionSavedAt: savedAt,
+		Origin:          origin,
 	}
 }
 

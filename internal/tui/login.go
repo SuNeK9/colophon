@@ -144,7 +144,19 @@ func (m loginModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, tea.Quit
 
-		case "tab", "down":
+		case "tab":
+			if m.state == loginStateLoading {
+				if m.cancel != nil {
+					m.cancel()
+					m.cancel = nil
+				}
+				m.inflight, m.pending = "", ""
+				m.state = loginStateEmail
+				return m, func() tea.Msg { return sourceSwitchMsg{} }
+			}
+			return m, func() tea.Msg { return sourceSwitchMsg{} }
+
+		case "down":
 			if m.state == loginStateProvider && len(m.providers) > 0 {
 				m.selected = (m.selected + 1) % len(m.providers)
 				return m, nil

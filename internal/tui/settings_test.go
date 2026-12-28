@@ -124,10 +124,10 @@ func fmtWord(i int) string {
 func TestCustomNavigationKeyTurnsARealPage(t *testing.T) {
 	m := numberedReader()
 	p := config.DefaultPreferences()
-	p.NavigationKeys.NextPage = "m"
+	p.NavigationKeys.NextPage = "e"
 	m.applyPreferences(p)
 	before := numberedWord.FindString(m.render())
-	next, _ := m.Update(runeKey("m"))
+	next, _ := m.Update(runeKey("e"))
 	m = next.(readerModel)
 	if numberedWord.FindString(m.render()) == before {
 		t.Fatal("configured page key did not change the passage")
@@ -202,5 +202,40 @@ func TestHelpScrollsAllControlsWithoutMovingBook(t *testing.T) {
 	m = next.(readerModel)
 	if cmd != nil || m.showHelp || m.chapterIdx != before.ChapterIndex || m.lineOffset != before.LineOffset || m.withinLineOffset != sourceOffset {
 		t.Fatal("reading help moved or saved the book position")
+	}
+}
+
+func TestReadingLayoutSettingsOptionsPersist(t *testing.T) {
+	isolateHome(t)
+	fields := []string{"Hyphenation", "FirstLineIndent", "ChapterPageBreak"}
+	for _, field := range fields {
+		o := settingsOptions[settingIndex(field)]
+		if o.category != "Reading" || !o.boolean {
+			t.Fatalf("%s option = %+v, want a boolean Reading option", field, o)
+		}
+	}
+	app := settingsApp(t)
+	app.Update(runeKey("S"))
+	for _, field := range fields {
+		s := app.settings.(settingsModel)
+		s.cursor = settingIndex(field)
+		app.settings = s
+		app.Update(tea.KeyPressMsg{Code: tea.KeyRight})
+	}
+	_, cmd := app.Update(runeKey("s"))
+	runCmd(app, cmd)
+	prefs, err := config.LoadPreferences()
+	if err != nil {
+		t.Fatalf("LoadPreferences: %v", err)
+	}
+	if !prefs.Hyphenation || !prefs.FirstLineIndent || !prefs.ChapterPageBreak {
+		t.Fatalf("saved preferences = %+v", prefs)
+	}
+}
+
+func TestThemeDescriptionMentionsTerminal(t *testing.T) {
+	o := settingsOptions[settingIndex("Theme")]
+	if !strings.Contains(strings.ToLower(o.description), "terminal") {
+		t.Fatalf("Theme description = %q, want it to mention terminal", o.description)
 	}
 }

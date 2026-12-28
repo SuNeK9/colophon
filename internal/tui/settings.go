@@ -20,7 +20,7 @@ type settingOption struct {
 }
 
 var settingsOptions = []settingOption{
-	{category: "Appearance", label: "Theme", field: "Theme", choices: config.Themes, description: "Auto follows your terminal. Forced themes set text and background."},
+	{category: "Appearance", label: "Theme", field: "Theme", choices: config.Themes, description: "Auto follows your terminal. terminal follows the terminal palette; other themes set text and background."},
 	{category: "Appearance", label: "Accent", field: "Accent", choices: config.Accents},
 	{category: "Reading", label: "Reading mode", field: "ReadingMode", choices: config.ReadingModes, description: "Arrow keys turn pages or move one row. PgUp/PgDn always turn pages."},
 	{category: "Reading", label: "Reading width", field: "ReadingWidth", minimum: 0, maximum: 160, step: 10, description: "0 uses a centered 72-column reading width. Margins shrink on small terminals."},
@@ -28,6 +28,9 @@ var settingsOptions = []settingOption{
 	{category: "Reading", label: "Top/bottom margin", field: "VerticalMargin", maximum: 4, step: 1},
 	{category: "Reading", label: "Line spacing", field: "LineSpacing", maximum: 2, step: 1},
 	{category: "Reading", label: "Paragraph spacing", field: "ParagraphSpacing", maximum: 3, step: 1, description: "Extra blank rows between paragraphs."},
+	{category: "Reading", label: "Hyphenation", field: "Hyphenation", boolean: true, description: "Allow hyphen breaks in justified text."},
+	{category: "Reading", label: "First line indent", field: "FirstLineIndent", boolean: true, description: "Indent the first row of each paragraph."},
+	{category: "Reading", label: "Chapter page breaks", field: "ChapterPageBreak", boolean: true, description: "Start each chapter on a new page in page mode."},
 	{category: "Reading", label: "Alignment", field: "Alignment", choices: config.Alignments},
 	{category: "Reading", label: "Header", field: "ShowHeader", boolean: true},
 	{category: "Reading", label: "Footer", field: "ShowFooter", boolean: true},
@@ -67,6 +70,12 @@ func settingValue(p *config.Preferences, field string) string {
 		return strconv.Itoa(p.LineSpacing)
 	case "ParagraphSpacing":
 		return strconv.Itoa(p.ParagraphSpacing)
+	case "Hyphenation":
+		return strconv.FormatBool(p.Hyphenation)
+	case "FirstLineIndent":
+		return strconv.FormatBool(p.FirstLineIndent)
+	case "ChapterPageBreak":
+		return strconv.FormatBool(p.ChapterPageBreak)
 	case "Alignment":
 		return p.Alignment
 	case "ShowHeader":
@@ -129,6 +138,12 @@ func setSettingValue(p *config.Preferences, field, value string) {
 		p.LineSpacing = n
 	case "ParagraphSpacing":
 		p.ParagraphSpacing = n
+	case "Hyphenation":
+		p.Hyphenation = b
+	case "FirstLineIndent":
+		p.FirstLineIndent = b
+	case "ChapterPageBreak":
+		p.ChapterPageBreak = b
 	case "Alignment":
 		p.Alignment = value
 	case "ShowHeader":
@@ -332,6 +347,19 @@ func (a *App) applyPreferences(p config.Preferences) {
 		m.compact = p.CompactLibrary
 		m.setBooks(m.fetched)
 		a.library = m
+	}
+	if m, ok := a.shelf.(shelfModel); ok {
+		m.sortOrder = p.LibrarySort
+		if m.sortOrder == "" {
+			m.sortOrder = "recent"
+		}
+		m.compactLib = p.CompactLibrary
+		m.resort()
+		a.shelf = m
+	}
+	if m, ok := a.opds.(opdsModel); ok {
+		m.prefs = p
+		a.opds = m
 	}
 	if m, ok := a.reader.(readerModel); ok {
 		m.applyPreferences(p)
