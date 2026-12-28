@@ -33,8 +33,8 @@ var settingsOptions = []settingOption{
 	{category: "Reading", label: "Footer", field: "ShowFooter", boolean: true},
 	{category: "Reading", label: "Progress", field: "Progress", choices: config.ProgressModes, description: "Page numbers refer to this terminal layout, not device pages. book adds a centred footer row pair: page count, then pages to the next chapter."},
 	{category: "Reading", label: "Page overlap", field: "PageOverlap", maximum: 3, step: 1, description: "Repeat this many displayed rows on the next page."},
-	{category: "Images", label: "Protocol", field: "ImageBackend", choices: config.ImageBackends, description: "Auto uses Kitty native graphics when available; blocks uses portable half-block characters."},
-	{category: "Images", label: "Photo display", field: "ImageMode", choices: config.ImageModes, description: "Portable color or grayscale blocks, captions only, or hidden. I opens the image viewer."},
+	{category: "Images", label: "Protocol", field: "ImageBackend", choices: config.ImageBackends, description: "Auto lets the terminal choose Kitty, iTerm2, Sixel or blocks; blocks forces half-blocks; applies at launch."},
+	{category: "Images", label: "Photo display", field: "ImageMode", choices: config.ImageModes, description: "Color or grayscale images, captions only, or hidden. I opens the image viewer."},
 	{category: "Images", label: "Inline height", field: "ImageHeight", minimum: 0, maximum: 60, step: 2, description: "Maximum image rows in the reading flow (0 = auto). The viewer fits your terminal."},
 	{category: "Controls", label: "Mouse wheel", field: "Mouse", boolean: true, description: "Wheel follows page/scroll mode. Disable to keep terminal selection."},
 	{category: "Controls", label: "Next page key", field: "NextPage", key: true},
@@ -359,10 +359,6 @@ func (m *readerModel) applyPreferences(p config.Preferences) {
 		} else {
 			m.locateImage(photo.chapter, photo.index)
 		}
-	}
-	m.imageCache = nil
-	if m.showImage {
-		m.ensureImageCache()
 	}
 	if !p.CloudSync && m.phase != phaseSyncing {
 		m.phase = phaseIdle

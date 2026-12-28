@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"fmt"
-	"image"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -25,12 +24,10 @@ type readerModel struct {
 	showImage                                bool
 	imageSelection, imagePan, imagePanX      int
 	imageZoom                                float64
-	imageCache                               []string
-	imageCacheWidth, imageCacheHeight        int
-	imageCacheNative                         bool
-	imageDecoded                             image.Image
-	imageDecodedAt                           imageAddress
 	imageNotice                              string
+	cellW, cellH                             int
+	protocol                                 tea.ImageProtocol
+	photoCache                               map[photoCacheKey]photoCacheEntry
 	prefs                                    config.Preferences
 	layout                                   *readerLayout
 	pageMode                                 bool
@@ -62,7 +59,7 @@ type readerModel struct {
 var readerSessions atomic.Uint64
 
 func newReaderModel(content *reader.BookContent, bookHash, bookTitle string, pos *reader.Position, width, height int) readerModel {
-	m := readerModel{content: content, bookHash: bookHash, bookTitle: cleanBookText(bookTitle), pageMode: true, width: width, height: height, ready: width > 0 && height > 0, session: readerSessions.Add(1), cloudTimeout: defaultCloudTimeout, searchIndex: -1}
+	m := readerModel{content: content, bookHash: bookHash, bookTitle: cleanBookText(bookTitle), pageMode: true, width: width, height: height, ready: width > 0 && height > 0, session: readerSessions.Add(1), cloudTimeout: defaultCloudTimeout, searchIndex: -1, cellW: defaultCellW, cellH: defaultCellH, photoCache: make(map[photoCacheKey]photoCacheEntry)}
 	m.prefs = config.DefaultPreferences()
 	if pos != nil && content != nil {
 		pos.ApplyMigration(content)
@@ -105,17 +102,24 @@ func (m readerModel) contentWidth() int {
 	}
 	return min(width, available)
 }
+func (m *readerModel) setImageSupport(protocol tea.ImageProtocol, cellW, cellH int) {
+	cw, ch := cellSize(cellW, cellH)
+	if m.protocol == protocol && m.cellW == cw && m.cellH == ch {
+		return
+	}
+	m.protocol, m.cellW, m.cellH = protocol, cw, ch
+	m.layout = nil
+}
+
 func (m *readerModel) ensureLayout() {
 	w := m.contentWidth()
-	cellW, cellH := currentCellGeometry()
+	cellW, cellH := cellSize(m.cellW, m.cellH)
 	options := flowOptions{
 		lineGap:      m.prefs.LineSpacing,
 		paragraphGap: m.prefs.ParagraphSpacing,
 		justify:      m.prefs.Alignment == "justify",
 		imageMode:    m.prefs.ImageMode,
 		imageHeight:  m.prefs.ImageHeight,
-		theme:        m.prefs.Theme,
-		native:       isNativeGraphicsActive(),
 		cellW:        cellW,
 		cellH:        cellH,
 		search:       m.searchQuery,
@@ -280,9 +284,9 @@ func (m readerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height, m.ready = msg.Width, msg.Height, true
 		m.ensureLayout()
-		if m.showImage {
-			m.ensureImageCache()
-		}
+	case tea.ImageSupportMsg:
+		m.setImageSupport(msg.Protocol, msg.CellWidth, msg.CellHeight)
+		return m, nil
 	case syncResultMsg:
 		return m.onSync(msg)
 	case cloudReloadMsg:
@@ -498,7 +502,7 @@ func (m readerModel) render() string {
 	for i := start; i < len(m.layout.rows) && len(body) < rows; i++ {
 		r := m.layout.rows[i]
 		style := readText
-		text := m.layout.rowText(r)
+		text := r.text
 		indent := ""
 		switch {
 		case r.title:

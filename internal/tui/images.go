@@ -4,18 +4,22 @@ import (
 	"bytes"
 	"fmt"
 	"image"
+	"image/color"
 	"image/png"
 	"math"
 	"os"
 	"os/exec"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/aliefe04/colophon/internal/reader"
-	"github.com/charmbracelet/x/ansi"
+)
+
+const (
+	defaultCellW = 10
+	defaultCellH = 20
 )
 
 var terminalDarkBackground = true
@@ -32,6 +36,7 @@ func resetOriginalExports() {
 	tempFilesClosed = false
 	tempFilesMu.Unlock()
 }
+
 func createOriginalExport() (*os.File, error) {
 	tempFilesMu.Lock()
 	defer tempFilesMu.Unlock()
@@ -45,6 +50,7 @@ func createOriginalExport() (*os.File, error) {
 	trackedTempFiles = append(trackedTempFiles, file.Name())
 	return file, nil
 }
+
 func originalSessionClosed() bool {
 	tempFilesMu.Lock()
 	defer tempFilesMu.Unlock()
@@ -61,51 +67,20 @@ func cleanupTempFiles() {
 	trackedTempFiles = nil
 }
 
-func photoBackground(theme string) [3]int {
-	if theme == "dark" || (theme == "auto" && terminalDarkBackground) {
-		return [3]int{23, 26, 32}
+func cellSize(cellW, cellH int) (int, int) {
+	if cellW <= 0 || cellH <= 0 {
+		return defaultCellW, defaultCellH
 	}
-	if theme == "sepia" {
-		return [3]int{241, 229, 202}
-	}
-	return [3]int{250, 251, 253}
-}
-
-func pixelRGB(img image.Image, x, y int, background [3]int, gray bool) [3]int {
-	r, g, b, a := img.At(x, y).RGBA()
-	inv := uint32(65535) - a
-	color := [3]int{
-		int((r + uint32(background[0])*257*inv/65535) / 257),
-		int((g + uint32(background[1])*257*inv/65535) / 257),
-		int((b + uint32(background[2])*257*inv/65535) / 257),
-	}
-	if gray {
-		value := (299*color[0] + 587*color[1] + 114*color[2]) / 1000
-		color = [3]int{value, value, value}
-	}
-	return color
-}
-
-func appendColor(buf []byte, kind byte, color [3]int) []byte {
-	buf = append(buf, '\x1b', '[', kind, '8', ';', '2', ';')
-	for i, value := range color {
-		if i > 0 {
-			buf = append(buf, ';')
-		}
-		buf = strconv.AppendInt(buf, int64(value), 10)
-	}
-	return append(buf, 'm')
+	return cellW, cellH
 }
 
 // calcInlineImageGeometry computes aspect-correct columns and rows for inline placement.
 func calcInlineImageGeometry(cols, maxHeight, imgW, imgH int, cellW, cellH int) (dispCols, dispRows int) {
+	cols = max(cols, 1)
 	if imgW <= 0 || imgH <= 0 {
-		return max(cols, 1), 1
+		return cols, 1
 	}
-	if cellW <= 0 || cellH <= 0 {
-		cellW = 8
-		cellH = 16
-	}
+	cellW, cellH = cellSize(cellW, cellH)
 	limit := 60
 	if maxHeight > 0 {
 		limit = min(maxHeight, 60)
@@ -124,22 +99,45 @@ func calcInlineImageGeometry(cols, maxHeight, imgW, imgH int, cellW, cellH int) 
 }
 
 // calcImageRows computes aspect-correct terminal rows for inline image placement.
-// Shared by photoFlowRows and imageRows to prevent row skips.
-func calcImageRows(cols, maxHeight, imgW, imgH int, cellW, cellH int, native bool) int {
+func calcImageRows(cols, maxHeight, imgW, imgH, cellW, cellH int) int {
 	if imgW <= 0 || imgH <= 0 {
 		return 1
 	}
-	if native {
-		_, rows := calcInlineImageGeometry(cols, maxHeight, imgW, imgH, cellW, cellH)
-		return rows
+	_, rows := calcInlineImageGeometry(cols, maxHeight, imgW, imgH, cellW, cellH)
+	return rows
+}
+
+// photoPlaceholderRows returns the layout rows an embedded photo occupies.
+// Picture rows stay blank because Bubble Tea draws the picture over them.
+func photoPlaceholderRows(photo reader.EmbeddedImage, width int, options flowOptions) []string {
+	if options.imageMode == "hidden" {
+		return nil
 	}
-	limit := 60
-	if maxHeight > 0 {
-		limit = min(maxHeight, 60)
+	caption := cleanBookText(strings.TrimSpace(photo.Alt))
+	if caption == "" {
+		caption = "Photo"
 	}
-	scale := math.Min(float64(max(cols, 1))/float64(imgW), float64(limit*2)/float64(imgH))
-	target := (max(int(float64(imgH)*scale), 1) + 1) / 2
-	return min(max(target, 1), limit)
+	captionRow := truncate("["+caption+"] I:view", width)
+	if options.imageMode == "captions" {
+		return []string{captionRow}
+	}
+	if photo.Problem != "" || len(photo.Data) == 0 {
+		message := photo.Problem
+		if message == "" {
+			message = "empty photo data"
+		}
+		rows := wrapText("[Photo unavailable: "+message+"]", width)
+		return append(rows, captionRow)
+	}
+	cellW, cellH := cellSize(options.cellW, options.cellH)
+	count := calcImageRows(width, options.imageHeight, photo.Width, photo.Height, cellW, cellH)
+	rows := make([]string, count+1)
+	blank := strings.Repeat(" ", width)
+	for i := range count {
+		rows[i] = blank
+	}
+	rows[count] = captionRow
+	return rows
 }
 
 type viewerGeometry struct {
@@ -151,9 +149,10 @@ type viewerGeometry struct {
 }
 
 func calcViewerGeometry(w, capacity, imgW, imgH, cellW, cellH int, zoom float64, panX, panY int) viewerGeometry {
-	if imgW <= 0 || imgH <= 0 || cellW <= 0 || cellH <= 0 {
+	if imgW <= 0 || imgH <= 0 {
 		return viewerGeometry{dispCols: 1, dispRows: 1, cropCols: 1, cropRows: 1, cropW: 1, cropH: 1, colPos: 1, rowPos: 2}
 	}
+	cellW, cellH = cellSize(cellW, cellH)
 	vpW := float64(w * cellW)
 	vpH := float64(capacity * cellH)
 	scale := math.Min(vpW/float64(imgW), vpH/float64(imgH)) * zoom
@@ -199,194 +198,219 @@ func calcViewerGeometry(w, capacity, imgW, imgH, cellW, cellH int, zoom float64,
 	}
 }
 
-// Half-block cells carry one upper and one lower pixel. This requires no
-// terminal-specific graphics extension or subprocess. Output is cached in flow.
-func renderRaster(photo reader.EmbeddedImage, columns, height int, mode, theme string, zoom float64) ([]string, error) {
-	if photo.Problem != "" {
-		return nil, fmt.Errorf("%s", photo.Problem)
+func grayscaleImage(src image.Image) image.Image {
+	bounds := src.Bounds()
+	gray := image.NewNRGBA(image.Rect(0, 0, bounds.Dx(), bounds.Dy()))
+	for y := range bounds.Dy() {
+		for x := range bounds.Dx() {
+			c := color.NRGBAModel.Convert(src.At(bounds.Min.X+x, bounds.Min.Y+y)).(color.NRGBA)
+			v := uint8((299*uint32(c.R) + 587*uint32(c.G) + 114*uint32(c.B)) / 1000)
+			gray.SetNRGBA(x, y, color.NRGBA{R: v, G: v, B: v, A: c.A})
+		}
 	}
-	img, _, err := image.Decode(bytes.NewReader(photo.Data))
-	if err != nil {
-		return nil, fmt.Errorf("image cannot be decoded")
-	}
-	targetHeight := height
-	if targetHeight == 0 {
-		targetHeight = calcImageRows(columns, 0, photo.Width, photo.Height, 8, 16, false)
-	}
-	return renderPixels(img, columns, targetHeight, mode, theme, zoom)
+	return gray
 }
 
-func renderPixels(img image.Image, columns, height int, mode, theme string, zoom float64) ([]string, error) {
-	bounds := img.Bounds()
-	iw, ih := bounds.Dx(), bounds.Dy()
-	if iw <= 0 || ih <= 0 {
-		return nil, fmt.Errorf("image is empty")
-	}
-	scale := math.Min(float64(max(columns, 1))/float64(iw), float64(max(height, 1)*2)/float64(ih)) * zoom
-	outW := min(max(int(float64(iw)*scale), 1), max(columns*8, 1))
-	outH := min(max(int(float64(ih)*scale), 1), max(height*2*8, 2))
-	background := photoBackground(theme)
-	rows := make([]string, 0, (outH+1)/2)
-
-	// If 1:1 or zoomed in (scale >= 1.0), use exact pixel sampling (lossless at 1:1)
-	if scale >= 1.0 {
-		for y := 0; y < outH; y += 2 {
-			buf := make([]byte, 0, outW*48)
-			for x := 0; x < outW; x++ {
-				sx := bounds.Min.X + min(int(float64(x)/scale), iw-1)
-				sy := bounds.Min.Y + min(int(float64(y)/scale), ih-1)
-				lowerY := bounds.Min.Y + min(int(float64(y+1)/scale), ih-1)
-				buf = appendColor(buf, '3', pixelRGB(img, sx, sy, background, mode == "grayscale"))
-				buf = appendColor(buf, '4', pixelRGB(img, sx, lowerY, background, mode == "grayscale"))
-				buf = append(buf, "▀"...)
-			}
-			buf = append(buf, "\x1b[0m"...)
-			rows = append(rows, string(buf))
-		}
-		return rows, nil
-	}
-
-	// Downscaling (scale < 1.0): proper area / box averaging over source pixels
-	sampleBox := func(x, y int) [3]int {
-		srcX0 := float64(x) * float64(iw) / float64(outW)
-		srcX1 := float64(x+1) * float64(iw) / float64(outW)
-		srcY0 := float64(y) * float64(ih) / float64(outH)
-		srcY1 := float64(y+1) * float64(ih) / float64(outH)
-
-		startX := max(int(math.Floor(srcX0)), 0)
-		endX := min(int(math.Ceil(srcX1)), iw)
-		startY := max(int(math.Floor(srcY0)), 0)
-		endY := min(int(math.Ceil(srcY1)), ih)
-
-		var sumR, sumG, sumB, sumA, sumW float64
-		for sy := startY; sy < endY; sy++ {
-			y0 := math.Max(float64(sy), srcY0)
-			y1 := math.Min(float64(sy+1), srcY1)
-			wy := y1 - y0
-			if wy <= 0 {
-				continue
-			}
-			for sx := startX; sx < endX; sx++ {
-				x0 := math.Max(float64(sx), srcX0)
-				x1 := math.Min(float64(sx+1), srcX1)
-				wx := x1 - x0
-				if wx <= 0 {
-					continue
-				}
-				w := wx * wy
-				r, g, b, a := img.At(bounds.Min.X+sx, bounds.Min.Y+sy).RGBA()
-				sumR += float64(r) * w
-				sumG += float64(g) * w
-				sumB += float64(b) * w
-				sumA += float64(a) * w
-				sumW += w
-			}
-		}
-		if sumW > 0 {
-			sumR /= sumW
-			sumG /= sumW
-			sumB /= sumW
-			sumA /= sumW
-		}
-		r := uint32(sumR + 0.5)
-		g := uint32(sumG + 0.5)
-		b := uint32(sumB + 0.5)
-		a := uint32(sumA + 0.5)
-		inv := uint32(65535) - a
-		color := [3]int{
-			int((r + uint32(background[0])*257*inv/65535) / 257),
-			int((g + uint32(background[1])*257*inv/65535) / 257),
-			int((b + uint32(background[2])*257*inv/65535) / 257),
-		}
-		if mode == "grayscale" {
-			val := (299*color[0] + 587*color[1] + 114*color[2]) / 1000
-			color = [3]int{val, val, val}
-		}
-		return color
-	}
-
-	for y := 0; y < outH; y += 2 {
-		buf := make([]byte, 0, outW*48)
-		for x := 0; x < outW; x++ {
-			topColor := sampleBox(x, y)
-			bottomColor := sampleBox(x, min(y+1, outH-1))
-			buf = appendColor(buf, '3', topColor)
-			buf = appendColor(buf, '4', bottomColor)
-			buf = append(buf, "▀"...)
-		}
-		buf = append(buf, "\x1b[0m"...)
-		rows = append(rows, string(buf))
-	}
-	return rows, nil
+type photoCacheKey struct {
+	address imageAddress
+	gray    bool
 }
 
-func imageRows(photo reader.EmbeddedImage, width, height int, mode, theme string) []string {
-	if mode == "hidden" {
-		return nil
+type photoCacheEntry struct {
+	img image.Image
+	err error
+}
+
+func (m *readerModel) decodePhoto(address imageAddress, gray bool) (image.Image, error) {
+	if m.content == nil || address.chapter < 0 || address.chapter >= len(m.content.Chapters) {
+		return nil, fmt.Errorf("image is not in this book")
 	}
-	caption := cleanBookText(strings.TrimSpace(photo.Alt))
-	if caption == "" {
-		caption = "Photo"
+	ch := m.content.Chapters[address.chapter]
+	if address.index < 0 || address.index >= len(ch.Images) {
+		return nil, fmt.Errorf("image is not in this book")
 	}
-	var rows []string
-	if photo.Problem != "" || len(photo.Data) == 0 {
-		msg := photo.Problem
-		if msg == "" {
-			msg = "empty photo data"
+	key := photoCacheKey{address: address, gray: gray}
+	if m.photoCache != nil {
+		if entry, ok := m.photoCache[key]; ok {
+			return entry.img, entry.err
 		}
-		rows = append(rows, wrapText("[Photo unavailable: "+msg+"]", width)...)
-	} else if mode == "color" || mode == "grayscale" {
-		if isNativeGraphicsActive() {
-			cellW, cellH := currentCellGeometry()
-			count := calcImageRows(width, height, photo.Width, photo.Height, cellW, cellH, true)
-			for range count {
-				rows = append(rows, strings.Repeat(" ", width))
-			}
+	}
+	var entry photoCacheEntry
+	photo := ch.Images[address.index]
+	switch {
+	case photo.Problem != "":
+		entry.err = fmt.Errorf("%s", photo.Problem)
+	case len(photo.Data) == 0:
+		entry.err = fmt.Errorf("empty photo data")
+	default:
+		img, _, err := image.Decode(bytes.NewReader(photo.Data))
+		if err != nil {
+			entry.err = fmt.Errorf("image cannot be decoded")
+		} else if img.Bounds().Dx() <= 0 || img.Bounds().Dy() <= 0 {
+			entry.err = fmt.Errorf("image is empty")
 		} else {
-			pixels, err := renderRaster(photo, width, height, mode, theme, 1)
-			if err == nil {
-				rows = append(rows, pixels...)
-			} else {
-				rows = append(rows, wrapText("[Photo unavailable: "+err.Error()+"]", width)...)
+			if gray {
+				img = grayscaleImage(img)
 			}
+			entry.img = img
 		}
 	}
-	rows = append(rows, truncate("["+caption+"] I:view", width))
+	if m.photoCache != nil {
+		m.photoCache[key] = entry
+	}
+	return entry.img, entry.err
+}
+
+func (m readerModel) imageKey(address imageAddress, gray bool) string {
+	return fmt.Sprintf("%s:%d:%d:%t", m.bookHash, address.chapter, address.index, gray)
+}
+
+func (m readerModel) headerRows() int {
+	if m.prefs.ShowHeader {
+		return 2
+	}
+	return 0
+}
+
+func (m readerModel) footerRowsInView() int {
+	if m.prefs.ShowFooter {
+		return m.footerRows()
+	}
+	rows := 0
+	if m.statusMsg != "" {
+		rows++
+	}
+	if m.searchMode {
+		rows++
+	}
 	return rows
 }
 
-// Dimensions are known from DecodeConfig. Laying out a long illustrated book
-// therefore never decodes pictures that have not reached the viewport.
-func photoFlowRows(photo reader.EmbeddedImage, width, height int, mode string) []string {
-	if mode == "hidden" {
+// bodyViewport returns the body area of the reader frame that inline photos
+// may cover.
+func (m readerModel) bodyViewport() image.Rectangle {
+	w, h := termSize(m.width, m.height)
+	top := m.headerRows()
+	bottom := max(h-m.footerRowsInView(), top)
+	return image.Rect(0, top, w, bottom)
+}
+
+// viewerViewport returns the body area of the image viewer frame.
+func (m readerModel) viewerViewport() image.Rectangle {
+	w, h := termSize(m.width, m.height)
+	capacity := max(h-4, 1)
+	return image.Rect(0, 1, w, min(h, 1+capacity))
+}
+
+// viewImages returns the pictures Bubble Tea draws over the reader frame.
+func (m readerModel) viewImages() []tea.Image {
+	if !m.ready || tooSmall(m.width, m.height) || m.content == nil || len(m.content.Chapters) == 0 {
 		return nil
 	}
-	if mode == "captions" {
-		return imageRows(photo, width, height, "captions", "auto")
+	if m.showImage {
+		return m.viewerImages()
 	}
-	if photo.Problem != "" {
-		return imageRows(photo, width, height, mode, "auto")
+	if m.showTOC || m.showHelp {
+		return nil
 	}
-	native := isNativeGraphicsActive()
-	cellW, cellH := currentCellGeometry()
-	count := calcImageRows(width, height, photo.Width, photo.Height, cellW, cellH, native)
-	rows := make([]string, count+1)
-	caption := cleanBookText(strings.TrimSpace(photo.Alt))
-	if caption == "" {
-		caption = "Photo"
+	if m.prefs.ImageMode != "color" && m.prefs.ImageMode != "grayscale" {
+		return nil
 	}
-	rows[count] = truncate("["+caption+"] I:view", width)
-	return rows
+	m.ensureLayout()
+	if m.layout == nil || len(m.layout.rows) == 0 {
+		return nil
+	}
+	w, _ := termSize(m.width, m.height)
+	column := m.contentWidth()
+	margin := max((w-column)/2, 0)
+	pageSize := m.pageSize()
+	promptRows := len(m.promptRows(column, pageSize))
+	padding := m.verticalPadding()
+	bodyOriginY := m.headerRows() + padding + promptRows
+	start := m.rowIndex()
+	end := min(start+max(pageSize-promptRows, 0), len(m.layout.rows))
+	if start >= end {
+		return nil
+	}
+	cellW, cellH := cellSize(m.cellW, m.cellH)
+	gray := m.prefs.ImageMode == "grayscale"
+	viewport := m.bodyViewport()
+	var images []tea.Image
+	for i := start; i < end; {
+		row := m.layout.rows[i]
+		if !row.photo {
+			i++
+			continue
+		}
+		photo := m.content.Chapters[row.chapter].Images[row.imageIndex]
+		dispCols, totalRows := calcInlineImageGeometry(column, m.prefs.ImageHeight, photo.Width, photo.Height, cellW, cellH)
+		j := i
+		firstImageRow := -1
+		for j < end && m.layout.rows[j].photo && m.layout.rows[j].chapter == row.chapter && m.layout.rows[j].imageIndex == row.imageIndex {
+			if firstImageRow < 0 && m.layout.rows[j].imageRow < totalRows {
+				firstImageRow = j
+			}
+			j++
+		}
+		if firstImageRow < 0 || photo.Problem != "" || len(photo.Data) == 0 {
+			i = j
+			continue
+		}
+		address := imageAddress{row.chapter, row.imageIndex}
+		if img, err := m.decodePhoto(address, gray); err == nil && img != nil {
+			row0 := m.layout.rows[firstImageRow]
+			topRow := firstImageRow - row0.imageRow
+			clip := viewport
+			images = append(images, tea.Image{
+				Image:  img,
+				Key:    m.imageKey(address, gray),
+				X:      margin + (column-dispCols)/2,
+				Y:      bodyOriginY + (topRow - start),
+				Width:  dispCols,
+				Height: totalRows,
+				Fit:    tea.FitContain,
+				Clip:   &clip,
+			})
+		}
+		i = j
+	}
+	return images
 }
 
-func viewerNativeBlankRows(w, capacity, imgW, imgH, cellW, cellH int, zoom float64) []string {
-	geom := calcViewerGeometry(w, capacity, imgW, imgH, cellW, cellH, zoom, 0, 0)
-	rows := make([]string, geom.dispRows)
-	line := strings.Repeat(" ", geom.dispCols)
-	for i := range rows {
-		rows[i] = line
+func (m readerModel) viewerImages() []tea.Image {
+	addresses := m.availableImages()
+	if len(addresses) == 0 {
+		return nil
 	}
-	return rows
+	selection := min(max(m.imageSelection, 0), len(addresses)-1)
+	address := addresses[selection]
+	photo := m.content.Chapters[address.chapter].Images[address.index]
+	if photo.Problem != "" || len(photo.Data) == 0 {
+		return nil
+	}
+	gray := m.prefs.ImageMode == "grayscale"
+	img, err := m.decodePhoto(address, gray)
+	if err != nil || img == nil {
+		return nil
+	}
+	w, h := termSize(m.width, m.height)
+	capacity := max(h-4, 1)
+	cw, ch := cellSize(m.cellW, m.cellH)
+	geom := calcViewerGeometry(w, capacity, img.Bounds().Dx(), img.Bounds().Dy(), cw, ch, m.imageZoom, m.imagePanX, m.imagePan)
+	panX := min(max(m.imagePanX, 0), max(geom.dispCols-w, 0))
+	panY := min(max(m.imagePan, 0), max(geom.dispRows-capacity, 0))
+	viewport := m.viewerViewport()
+	clip := viewport
+	return []tea.Image{{
+		Image:  img,
+		Key:    m.imageKey(address, gray),
+		X:      max((w-geom.dispCols)/2, 0) - panX,
+		Y:      1 + max((capacity-geom.dispRows)/2, 0) - panY,
+		Width:  geom.dispCols,
+		Height: geom.dispRows,
+		Fit:    tea.FitContain,
+		Clip:   &clip,
+	}}
 }
 
 type imageAddress struct{ chapter, index int }
@@ -416,53 +440,33 @@ func (m *readerModel) openImage() {
 	m.imageZoom = 1
 	m.imagePan = 0
 	m.imageNotice = ""
-	m.imageCache = nil
 	m.imagePanX = 0
-	m.ensureImageCache()
 }
 
-func (m *readerModel) ensureImageCache() {
-	w, h := termSize(m.width, m.height)
+func (m *readerModel) clampImagePan() {
 	addresses := m.availableImages()
 	if len(addresses) == 0 {
-		m.imageCache = nil
+		m.imagePan, m.imagePanX = 0, 0
 		return
 	}
-	m.imageSelection = min(max(m.imageSelection, 0), len(addresses)-1)
-	if m.imageCache != nil && m.imageCacheWidth == w && m.imageCacheHeight == h && m.imageCacheNative == isNativeGraphicsActive() {
-		return
-	}
-	address := addresses[m.imageSelection]
+	selection := min(max(m.imageSelection, 0), len(addresses)-1)
+	address := addresses[selection]
 	photo := m.content.Chapters[address.chapter].Images[address.index]
-	mode := m.prefs.ImageMode
-	if mode != "grayscale" {
-		mode = "color"
+	if photo.Problem != "" || len(photo.Data) == 0 {
+		m.imagePan, m.imagePanX = 0, 0
+		return
 	}
-	var rows []string
-	var err error
+	img, err := m.decodePhoto(address, m.prefs.ImageMode == "grayscale")
+	if err != nil || img == nil {
+		m.imagePan, m.imagePanX = 0, 0
+		return
+	}
+	w, h := termSize(m.width, m.height)
 	capacity := max(h-4, 1)
-	if photo.Problem != "" {
-		err = fmt.Errorf("%s", photo.Problem)
-	} else {
-		if m.imageDecoded == nil || m.imageDecodedAt != address {
-			m.imageDecoded, _, err = image.Decode(bytes.NewReader(photo.Data))
-			m.imageDecodedAt = address
-		}
-		if err == nil && m.imageDecoded != nil {
-			if isNativeGraphicsActive() {
-				cellW, cellH := currentCellGeometry()
-				rows = viewerNativeBlankRows(w, capacity, m.imageDecoded.Bounds().Dx(), m.imageDecoded.Bounds().Dy(), cellW, cellH, m.imageZoom)
-			} else {
-				rows, err = renderPixels(m.imageDecoded, max(w-2, 1), capacity, mode, m.prefs.Theme, m.imageZoom)
-			}
-		}
-	}
-	if err != nil {
-		rows = wrapText("Photo unavailable: "+err.Error(), max(w-2, 1))
-	}
-	m.imageCache = rows
-	m.imageCacheWidth, m.imageCacheHeight = w, h
-	m.imageCacheNative = isNativeGraphicsActive()
+	cw, ch := cellSize(m.cellW, m.cellH)
+	geom := calcViewerGeometry(w, capacity, img.Bounds().Dx(), img.Bounds().Dy(), cw, ch, m.imageZoom, 0, 0)
+	m.imagePan = min(max(m.imagePan, 0), max(geom.dispRows-capacity, 0))
+	m.imagePanX = min(max(m.imagePanX, 0), max(geom.dispCols-w, 0))
 }
 
 func (m *readerModel) imageView() string {
@@ -471,27 +475,34 @@ func (m *readerModel) imageView() string {
 	if len(addresses) == 0 {
 		return frame(w, h, []string{titleRow(w, "Images", "")}, []string{"No embedded images"}, []string{"esc:reading"})
 	}
-	address := addresses[m.imageSelection]
+	selection := min(max(m.imageSelection, 0), len(addresses)-1)
+	address := addresses[selection]
 	photo := m.content.Chapters[address.chapter].Images[address.index]
 	capacity := max(h-4, 1)
-	y := min(max(m.imagePan, 0), max(len(m.imageCache)-capacity, 0))
-	x := max(m.imagePanX, 0)
-	if len(m.imageCache) > 0 {
-		x = min(x, max(ansi.StringWidth(m.imageCache[0])-w, 0))
+	blank := strings.Repeat(" ", w)
+	body := make([]string, capacity)
+	for i := range body {
+		body[i] = blank
 	}
-	body := make([]string, 0, capacity)
-	for _, row := range m.imageCache[y:min(y+capacity, len(m.imageCache))] {
-		body = append(body, ansi.Cut(row, x, x+w))
-	}
-	for len(body) < capacity {
-		body = append(body, strings.Repeat(" ", w))
+	if photo.Problem != "" || len(photo.Data) == 0 {
+		message := photo.Problem
+		if message == "" {
+			message = "empty photo data"
+		}
+		copy(body, wrapText("Photo unavailable: "+message, max(w-2, 1)))
+	} else if img, err := m.decodePhoto(address, m.prefs.ImageMode == "grayscale"); err != nil || img == nil {
+		message := "image cannot be decoded"
+		if err != nil {
+			message = err.Error()
+		}
+		copy(body, wrapText("Photo unavailable: "+message, max(w-2, 1)))
 	}
 	caption := cleanBookText(photo.Alt)
 	if caption == "" {
 		caption = "Photo"
 	}
-	titleRight := fmt.Sprintf("%d/%d", m.imageSelection+1, len(addresses))
-	if !isNativeGraphicsActive() {
+	titleRight := fmt.Sprintf("%d/%d", selection+1, len(addresses))
+	if m.protocol == tea.ImageProtocolHalfBlocks {
 		titleRight = "[blocks] " + titleRight
 	}
 	footer := []string{
@@ -516,29 +527,24 @@ func (m readerModel) handleImageKey(key string) (tea.Model, tea.Cmd) {
 	switch key {
 	case "q", "esc", "I":
 		m.showImage = false
-		m.imageDecoded = nil
-		m.imageCache = nil
 		return m, nil
 	case "ctrl+c":
 		m.invalidate()
 		return m, tea.Quit
 	case "+", "=":
 		m.imageZoom = math.Min(m.imageZoom*1.5, 8)
-		m.imageCache = nil
 	case "-":
 		m.imageZoom = math.Max(m.imageZoom/1.5, 1)
-		m.imageCache = nil
 	case "0":
 		m.imageZoom = 1
 		m.imagePan, m.imagePanX = 0, 0
-		m.imageCache = nil
 	case "n", "p":
 		delta := 1
 		if key == "p" {
 			delta = -1
 		}
-		m.imageSelection = min(max(m.imageSelection+delta, 0), max(len(m.availableImages())-1, 0))
-		m.imageCache = nil
+		addresses := m.availableImages()
+		m.imageSelection = min(max(m.imageSelection+delta, 0), max(len(addresses)-1, 0))
 		m.imagePan, m.imagePanX = 0, 0
 	case "down", "j":
 		m.imagePan++
@@ -558,13 +564,7 @@ func (m readerModel) handleImageKey(key string) (tea.Model, tea.Cmd) {
 			return m, openOriginalPhotoCmd(photo, m.session)
 		}
 	}
-	m.ensureImageCache()
-	_, h := termSize(m.width, m.height)
-	capacity := max(h-4, 1)
-	m.imagePan = min(m.imagePan, max(len(m.imageCache)-capacity, 0))
-	if len(m.imageCache) > 0 {
-		m.imagePanX = min(m.imagePanX, max(ansi.StringWidth(m.imageCache[0])-m.width, 0))
-	}
+	m.clampImagePan()
 	return m, nil
 }
 

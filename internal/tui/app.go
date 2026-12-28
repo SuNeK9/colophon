@@ -44,6 +44,8 @@ type App struct {
 	renewTried     bool
 	width          int
 	height         int
+	protocol       tea.ImageProtocol
+	cellW, cellH   int
 }
 
 func NewApp() (*App, error) {
@@ -74,6 +76,7 @@ func NewApp() (*App, error) {
 		app.login = newLoginModel(client, cfg)
 	}
 	app.applyPreferences(app.prefs)
+	resetOriginalExports()
 
 	return app, nil
 }
@@ -88,6 +91,12 @@ func (a *App) Init() tea.Cmd {
 	case screenDetail:
 		cmd = a.detail.Init()
 	}
+	support := requestImageSupportCmd()
+	if cmd == nil {
+		cmd = support
+	} else {
+		cmd = tea.Batch(cmd, support)
+	}
 	if a.cfg.NeedsRenewal(time.Now()) {
 		// Renew in the background, so the app never waits for a rejected
 		// request before keeping the session alive.
@@ -95,6 +104,22 @@ func (a *App) Init() tea.Cmd {
 		cmd = tea.Batch(cmd, a.renewSession())
 	}
 	return cmd
+}
+
+func requestImageSupportCmd() tea.Cmd {
+	return func() tea.Msg { return tea.RequestImageSupport() }
+}
+
+func (a *App) ProgramOptions() []tea.ProgramOption {
+	if a.prefs.ImageBackend == "blocks" {
+		return []tea.ProgramOption{tea.WithImageProtocol(tea.ImageProtocolHalfBlocks)}
+	}
+	return nil
+}
+
+func (a *App) Close() error {
+	cleanupTempFiles()
+	return nil
 }
 
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -123,6 +148,12 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.width = msg.Width
 		a.height = msg.Height
 		return a, a.broadcast(msg)
+
+	case tea.ImageSupportMsg:
+		cw, ch := cellSize(msg.CellWidth, msg.CellHeight)
+		a.protocol = msg.Protocol
+		a.cellW, a.cellH = cw, ch
+		return a, update(&a.reader, tea.ImageSupportMsg{Protocol: msg.Protocol, CellWidth: cw, CellHeight: ch})
 
 	case LoginSuccessMsg:
 		a.screen = screenLibrary
@@ -323,6 +354,7 @@ func (a *App) showReader(r readerModel) (tea.Model, tea.Cmd) {
 	if old, ok := a.reader.(readerModel); ok {
 		old.invalidate()
 	}
+	r.setImageSupport(a.protocol, a.cellW, a.cellH)
 	r.applyPreferences(a.preferences())
 	var cmd tea.Cmd
 	if r.prefs.CloudAutoRefresh {
@@ -427,6 +459,11 @@ func (a *App) View() tea.View {
 		view.MouseMode = tea.MouseModeCellMotion
 	} else {
 		view.MouseMode = tea.MouseModeNone
+	}
+	if a.screen == screenReader {
+		if r, ok := a.reader.(interface{ viewImages() []tea.Image }); ok {
+			view.Images = r.viewImages()
+		}
 	}
 	view.WindowTitle = "colophon"
 	return view

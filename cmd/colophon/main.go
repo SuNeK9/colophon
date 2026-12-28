@@ -16,12 +16,11 @@ func main() {
 		os.Exit(1)
 	}
 
-	session := tui.NewGraphicsSession(app)
-	defer session.Close()
+	defer app.Close()
 
-	p := tea.NewProgram(session.Model(), session.ProgramOptions()...)
+	p := tea.NewProgram(app, app.ProgramOptions()...)
 	if _, err := p.Run(); err != nil {
-		_ = session.Close()
+		_ = app.Close()
 		fmt.Fprintf(os.Stderr, "Error running app: %v\n", err)
 		os.Exit(1)
 	}

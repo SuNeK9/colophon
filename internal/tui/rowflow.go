@@ -27,9 +27,8 @@ type visualRow struct {
 type flowOptions struct {
 	lineGap, paragraphGap int
 	justify               bool
-	imageMode, theme      string
+	imageMode             string
 	imageHeight           int
-	native                bool
 	cellW, cellH          int
 	search                string // active search query, highlighted in rows
 }
@@ -40,7 +39,6 @@ type readerLayout struct {
 	options   flowOptions
 	rows      []visualRow
 	addresses []imageAddress
-	photos    map[imageAddress][]string
 }
 
 func cleanBookText(s string) string {
@@ -183,7 +181,7 @@ func (l *readerLayout) addImages(ch reader.Chapter, chapter, line int, after boo
 		if photo.LineOffset != line || photo.After != after {
 			continue
 		}
-		rows := photoFlowRows(photo, l.width, l.options.imageHeight, l.options.imageMode)
+		rows := photoPlaceholderRows(photo, l.width, l.options)
 		base := -(len(ch.Images)+1)*100 + index*100
 		if after {
 			base = 1000 + index*100
@@ -192,39 +190,6 @@ func (l *readerLayout) addImages(ch reader.Chapter, chapter, line int, after boo
 			l.rows = append(l.rows, visualRow{text: text, chapter: chapter, line: line, offset: offset, part: base + i, photo: true, imageIndex: index, imageRow: i})
 		}
 	}
-}
-
-func (l *readerLayout) rowText(row visualRow) string {
-	if !row.photo {
-		return row.text
-	}
-	address := imageAddress{row.chapter, row.imageIndex}
-	if l.photos == nil {
-		l.photos = make(map[imageAddress][]string)
-	}
-	rows, ok := l.photos[address]
-	if !ok {
-		photo := l.content.Chapters[address.chapter].Images[address.index]
-		actual := imageRows(photo, l.width, l.options.imageHeight, l.options.imageMode, l.options.theme)
-		count := len(photoFlowRows(photo, l.width, l.options.imageHeight, l.options.imageMode))
-		if len(actual) == count {
-			rows = actual
-		} else {
-			rows = make([]string, count)
-			if count > 0 && len(actual) > 0 {
-				copy(rows[:count-1], actual[:len(actual)-1])
-				rows[count-1] = actual[len(actual)-1]
-			}
-		}
-		if len(l.photos) >= 8 {
-			clear(l.photos)
-		}
-		l.photos[address] = rows
-	}
-	if row.imageRow < len(rows) {
-		return rows[row.imageRow]
-	}
-	return row.text
 }
 
 func (l *readerLayout) index(chapter, line, offset, part int) int {
