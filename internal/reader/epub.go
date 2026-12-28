@@ -69,6 +69,15 @@ func parseEPUB(data []byte, ptr *epubPointer) (*BookContent, Bookmark, error) {
 		return nil, Bookmark{}, err
 	}
 
+	images := newEPUBImages(zr)
+	var cover *EmbeddedImage
+	if item, ok := coverManifestItem(opf); ok && item.href != "" {
+		name, resource := images.load(opfPath, item.href)
+		if resource.problem == "" && len(resource.data) > 0 {
+			cover = &EmbeddedImage{Name: name, Data: resource.data, Width: resource.width, Height: resource.height}
+		}
+	}
+
 	bm := Bookmark{Err: errNoPointer}
 	if ptr != nil {
 		bm = Bookmark{Err: fmt.Errorf("spine item /%d not found in the package", ptr.itemref)}
@@ -83,7 +92,6 @@ func parseEPUB(data []byte, ptr *epubPointer) (*BookContent, Bookmark, error) {
 	var chapters []Chapter
 	var chapterPaths []string
 	var chapterIDs []map[string]int
-	images := newEPUBImages(zr)
 	for _, item := range opf.spine {
 		entry, ok := opf.manifest[item.idref]
 		if !ok {
@@ -139,9 +147,31 @@ func parseEPUB(data []byte, ptr *epubPointer) (*BookContent, Bookmark, error) {
 		return nil, bm, fmt.Errorf("no readable chapters found")
 	}
 
-	content := &BookContent{Chapters: chapters}
+	content := &BookContent{
+		Title:    opf.title,
+		Author:   opf.author,
+		Format:   "epub",
+		Cover:    cover,
+		Chapters: chapters,
+	}
 	content.TOC = resolveTOC(readTOC(zr, opfPath, opf), chapterPaths, chapterIDs)
 	return content, bm, nil
+}
+
+// coverManifestItem returns the manifest item of the cover image. An item with
+// a "cover-image" property wins over the EPUB 2 meta cover reference.
+func coverManifestItem(opf opfPackage) (manifestItem, bool) {
+	for _, item := range opf.items {
+		if strings.Contains(item.properties, "cover-image") {
+			return item, true
+		}
+	}
+	if opf.coverID != "" {
+		if item, ok := opf.manifest[opf.coverID]; ok {
+			return item, true
+		}
+	}
+	return manifestItem{}, false
 }
 
 func findOPFPath(zr *zip.Reader) (string, error) {
@@ -182,6 +212,9 @@ type opfPackage struct {
 	tocID     string         // manifest id of the NCX, from <spine toc="...">
 	spineStep int            // package child step of the spine element, normally 6
 	spine     []spineItem    // in reading order
+	title     string         // dc:title
+	author    string         // dc:creator values joined with ", "
+	coverID   string         // manifest id from <meta name="cover" content="...">
 }
 
 // spineItem is one itemref. step is its child step inside the spine element,
@@ -229,6 +262,32 @@ func decodeOPF(data []byte) (opfPackage, error) {
 	opf := opfPackage{manifest: make(map[string]manifestItem)}
 	for k, child := range pkg.Children {
 		switch child.XMLName.Local {
+		case "metadata":
+			var md struct {
+				Title    string   `xml:"title"`
+				Creators []string `xml:"creator"`
+				Meta     []struct {
+					Name    string `xml:"name,attr"`
+					Content string `xml:"content,attr"`
+				} `xml:"meta"`
+			}
+			if err := unmarshalInner(child.Inner, "metadata", &md); err != nil {
+				return opfPackage{}, err
+			}
+			opf.title = strings.TrimSpace(md.Title)
+			var authors []string
+			for _, creator := range md.Creators {
+				if author := strings.TrimSpace(creator); author != "" {
+					authors = append(authors, author)
+				}
+			}
+			opf.author = strings.Join(authors, ", ")
+			for _, meta := range md.Meta {
+				if strings.EqualFold(strings.TrimSpace(meta.Name), "cover") && strings.TrimSpace(meta.Content) != "" {
+					opf.coverID = strings.TrimSpace(meta.Content)
+					break
+				}
+			}
 		case "manifest":
 			var m struct {
 				Items []struct {

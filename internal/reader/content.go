@@ -90,6 +90,10 @@ type TOCEntry struct {
 
 // BookContent holds all chapters of a parsed book.
 type BookContent struct {
+	Title    string
+	Author   string
+	Format   string
+	Cover    *EmbeddedImage
 	Chapters []Chapter
 	TOC      []TOCEntry
 }
