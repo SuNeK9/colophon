@@ -7,6 +7,18 @@ Colophon uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-28
+
+### Fixed
+
+- `go install github.com/aliefe04/colophon/cmd/colophon@latest` now reports its
+  release version instead of `dev`.
+
+### Changed
+
+- README hero demo GIF rendered from a real terminal session.
+- Release checksums pinned in the Homebrew formula and the AUR PKGBUILD.
+
 ## [0.1.0] - 2026-12-28
 
 ### Added
@@ -38,5 +50,6 @@ Colophon uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Linux and macOS builds for amd64 and arm64, with `.deb` and `.rpm` packages,
   checksums, an install script, an AUR PKGBUILD, and a Homebrew formula.
 
-[Unreleased]: https://github.com/aliefe04/colophon/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/aliefe04/colophon/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/aliefe04/colophon/releases/tag/v0.1.1
 [0.1.0]: https://github.com/aliefe04/colophon/releases/tag/v0.1.0

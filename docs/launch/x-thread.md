@@ -8,8 +8,10 @@ Assets to record before posting:
 - `<SCREENSHOT_SYNC>`: the Cloud conflict or progress view, if you want to show
   sync.
 
-Post each item as a reply to the previous one. Attach `<DEMO_GIF>` to post 1.
-Replace placeholders before posting. Do not add metrics or user counts.
+Use `docs/assets/demo.gif` for `<DEMO_GIF>`. Use a frame of the same recording
+or a fresh capture for `<SCREENSHOT_MEMORY>`. Post each item as a reply to the
+previous one. Attach the GIF to post 1. Replace remaining placeholders before
+posting. Do not add metrics or user counts.
 
 ---
 

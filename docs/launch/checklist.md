@@ -8,19 +8,19 @@ item only when the evidence exists in the repository or a release.
 - [x] Name chosen: `colophon`
 - [x] Logo mark and variants (`docs/brand/`)
 - [x] MIT license
-- [ ] README: hero screenshot, one-line install, feature list, keybindings, comparison table
+- [x] README: hero demo GIF, one-line install, feature list, keybindings, comparison table
 - [x] `docs/` runbook: keybindings, formats, memory, sync, Omarchy setup
 - [x] `CONTRIBUTING.md` and issue templates
 - [x] Real PTY capture in `docs/assets/reader-demo.ansi`
-- [ ] Animated GIF or VHS recording for the README and X thread
+- [x] Animated GIF rendered from a real PTY stream (`docs/assets/demo.gif`)
 
 ## Release engineering
 
-- [ ] GitHub Actions CI: gofmt, go vet, `go test -race ./...`
-- [ ] GoReleaser: linux/darwin amd64+arm64 archives, checksums, .deb/.rpm packages
-- [ ] `curl -fsSL ... | sh` installer
-- [ ] `go install github.com/aliefe04/colophon/cmd/colophon@latest`
-- [ ] Homebrew tap formula and AUR `colophon-bin` PKGBUILD
+- [x] GitHub Actions CI: gofmt, go vet, `go test -race ./...` (run passed)
+- [x] GoReleaser: linux/darwin amd64+arm64 archives, checksums, .deb/.rpm packages (v0.1.0 released)
+- [x] `curl -fsSL ... | sh` installer (installed v0.1.0 with checksum verification)
+- [x] `go install github.com/aliefe04/colophon/cmd/colophon@latest` (verified from proxy)
+- [x] Homebrew tap formula (aliefe04/homebrew-tap) and AUR `colophon-bin` PKGBUILD with release checksums
 - [x] Version flag and `--help`
 
 ## Product
@@ -45,9 +45,9 @@ item only when the evidence exists in the repository or a release.
 
 ## Packaging and communities
 
-- [ ] AUR `colophon-bin` PKGBUILD in `packaging/aur/`
-- [ ] Homebrew formula in `packaging/homebrew/`
-- [ ] Omarchy package recipe (`packaging/omarchy/`) and `Install > TUI` guide
+- [x] AUR `colophon-bin` PKGBUILD in `packaging/aur/` (submission to AUR needs the maintainer account)
+- [x] Homebrew formula in `packaging/homebrew/` and published in `aliefe04/homebrew-tap`
+- [x] Omarchy package recipe (`packaging/omarchy/`) and `Install > TUI` guide
 - [ ] PR to `omacom/omarchy-pkgs` (`pkgbuilds/colophon-bin/` + `.omarchy/package.json`)
 - [ ] Entry on omarchyapps.com after the AUR package exists
 - [ ] Nix flake or `mise` snippet

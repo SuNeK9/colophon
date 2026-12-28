@@ -1,7 +1,8 @@
 # Reddit posts
 
 Post one community at a time. Do not crosspost the same text. Read each
-subreddit's rules and self-promotion policy first. Use `<SCREENSHOT/GIF>` where
+subreddit's rules and self-promotion policy first. Use `docs/assets/demo.gif`
+(or a frame from it) for `<SCREENSHOT/GIF>` where
 a post expects an image. Do not add metrics, user counts, or fake quotes.
 
 ---

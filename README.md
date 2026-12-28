@@ -17,6 +17,10 @@
   <img alt="Linux and macOS" src="https://img.shields.io/badge/platform-linux%20%7C%20macOS-1c1917">
 </p>
 
+<p align="center">
+  <img src="docs/assets/demo.gif" alt="colophon demo: local shelf, reader typography, search, highlight, memory panel and contents" width="860">
+</p>
+
 colophon is a calm, keyboard-first reading room for people who live in the
 terminal. It is named after the note at the end of a book that records how it
 was made: the typeface, the press, the people. This one remembers what you
