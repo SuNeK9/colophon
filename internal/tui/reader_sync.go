@@ -128,7 +128,11 @@ func (m readerModel) onTick(msg readerTickMsg) (tea.Model, tea.Cmd) {
 	m.mem.Stats.LastRead = now.UTC().Truncate(time.Second)
 	m.lastTick = now
 	m.saveMemory()
-	return m, readerTickCmd(m.bookHash)
+	next := readerTickCmd(m.bookHash)
+	if cmd := m.pushKosync(); cmd != nil {
+		return m, tea.Batch(next, cmd)
+	}
+	return m, next
 }
 
 // finishSession records the remaining reading time and one session. It runs
@@ -303,32 +307,33 @@ func (m readerModel) leave() (tea.Model, tea.Cmd) {
 	m.finishSession()
 	m.invalidate()
 	m.note = nil
+	extra := m.pushKosync()
 	if !m.prefs.CloudSync {
-		return m, leaveCmd(m.bookHash, nil, "Saved locally; Cloud sync is disabled in settings", false)
+		return m, batchCmd(extra, leaveCmd(m.bookHash, nil, "Saved locally; Cloud sync is disabled in settings", false))
 	}
 	if m.cloud == nil {
-		return m, leaveCmd(m.bookHash, nil, "", false)
+		return m, batchCmd(extra, leaveCmd(m.bookHash, nil, "", false))
 	}
 	if !m.cloud.epub {
-		return m, leaveCmd(m.bookHash, nil, "Saved on this device only; TXT books are not synced to Cloud", false)
+		return m, batchCmd(extra, leaveCmd(m.bookHash, nil, "Saved on this device only; TXT books are not synced to Cloud", false))
 	}
 	if m.startExact && m.unmoved() {
 		// The place is still the exact Cloud bookmark. Nothing is written. Cloud is
 		// read again only to confirm that it still holds that bookmark.
 		m.phase = phaseSyncing
 		m.setStatus("Checking Cloud…", false)
-		return m, confirmCmd(m.cloud, m.cloudTimeout, m.reqID())
+		return m, batchCmd(extra, confirmCmd(m.cloud, m.cloudTimeout, m.reqID()))
 	}
 	target, ok := m.target()
 	switch {
 	case !ok:
-		return m, leaveCmd(m.bookHash, nil, "Saved on this device only; this passage has no exact EPUB location", true)
+		return m, batchCmd(extra, leaveCmd(m.bookHash, nil, "Saved on this device only; this passage has no exact EPUB location", true))
 	case m.startApprox && m.unmoved():
-		return m, leaveCmd(m.bookHash, nil, "Saved on this device only; the Cloud bookmark was not located exactly", true)
+		return m, batchCmd(extra, leaveCmd(m.bookHash, nil, "Saved on this device only; the Cloud bookmark was not located exactly", true))
 	}
 	m.phase = phaseSyncing
 	m.setStatus("Syncing to Cloud…", false)
-	return m, syncCmd(m.cloud, target, m.cloud.baseline, m.cloudTimeout, m.reqID())
+	return m, batchCmd(extra, syncCmd(m.cloud, target, m.cloud.baseline, m.cloudTimeout, m.reqID()))
 }
 
 // onSync applies the result of an attempt to sync. A confirmed sync ends the
@@ -502,7 +507,8 @@ func (m readerModel) promptKey(key string) (readerModel, tea.Cmd, bool) {
 		}
 		m.finishSession()
 		m.invalidate()
-		return m, leaveCmd(m.bookHash, nil, "Saved on this device only; Cloud was not updated", true), true
+		extra := m.pushKosync()
+		return m, batchCmd(extra, leaveCmd(m.bookHash, nil, "Saved on this device only; Cloud was not updated", true)), true
 
 	case m.phase == phaseFailed && key == "r":
 		next, cmd := m.leave()

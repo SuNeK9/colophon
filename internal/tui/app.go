@@ -347,6 +347,9 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The background Cloud read belongs to the reader, which may no longer be
 		// showing. The reader's session check decides whether the result applies.
 		return a, update(&a.reader, msg)
+	case dictMsg, kosyncSetupMsg, kosyncFetchMsg, kosyncPutMsg:
+		// Background results for the reader are kept until it is shown again.
+		return a, update(&a.reader, msg)
 	}
 
 	return a, a.dispatch(msg)
@@ -437,6 +440,11 @@ func newReaderSession(msg OpenBookMsg, chosen *resumePoint, width, height int) r
 	}
 	r := newReaderModel(msg.Content, msg.BookHash, msg.BookTitle, pos, width, height)
 	r.setBookContext(msg.BookAuthor, msg.BookPath)
+	if !msg.PositionSavedAt.IsZero() {
+		r.localSavedAt = msg.PositionSavedAt
+	} else if at, ok := reader.SavedAt(msg.BookHash); ok {
+		r.localSavedAt = at
+	}
 	if chosen != nil && chosen.isImage {
 		r.locateImage(chosen.chapter, chosen.imageIndex)
 	}
@@ -470,6 +478,9 @@ func (a *App) showReader(r readerModel) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	if r.prefs.CloudAutoRefresh {
 		r, cmd = r.startRefresh()
+	}
+	if setup := r.setupKosync(); setup != nil {
+		cmd = batchCmd(setup, cmd)
 	}
 	a.screen = screenReader
 	a.reader = r

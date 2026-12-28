@@ -199,8 +199,13 @@ book.
 |-----|--------|
 | `j` / `↓` | Move down |
 | `k` / `↑` | Move up |
+| `g` / `G` | Go to the first or last link |
+| `pgdn` / `pgup` | Move one page |
 | `enter` | Open the selected link or footnote |
-| `esc` | Cancel |
+| `esc` / `q` | Cancel |
+
+External links are copied to the clipboard. Internal links jump to the target
+chapter or line.
 
 
 ## Resume prompt

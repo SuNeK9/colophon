@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/aliefe04/colophon/internal/config"
+	"github.com/aliefe04/colophon/internal/kosync"
 	"github.com/aliefe04/colophon/internal/memory"
 	"github.com/aliefe04/colophon/internal/reader"
 )
@@ -71,12 +72,25 @@ type readerModel struct {
 	promptInput                              textinput.Model
 	sessionStart, lastTick                   time.Time
 	sessionRecorded                          bool
+	showLinks                                bool
+	links                                    []linkItem
+	linkCursor, linkScroll                   int
+	showDict                                 bool
+	dictWord                                 string
+	dictLines                                []string
+	dictScroll                               int
+	kosync                                   *kosync.Client
+	kosyncDoc                                string
+	kosyncReady                              bool
+	kosyncTried                              bool
+	localSavedAt                             time.Time
+	kosyncLastPct                            int
 }
 
 var readerSessions atomic.Uint64
 
 func newReaderModel(content *reader.BookContent, bookHash, bookTitle string, pos *reader.Position, width, height int) readerModel {
-	m := readerModel{content: content, bookHash: bookHash, bookTitle: cleanBookText(bookTitle), pageMode: true, width: width, height: height, ready: width > 0 && height > 0, session: readerSessions.Add(1), cloudTimeout: defaultCloudTimeout, searchIndex: -1, cellW: defaultCellW, cellH: defaultCellH, photoCache: make(map[photoCacheKey]photoCacheEntry)}
+	m := readerModel{content: content, bookHash: bookHash, bookTitle: cleanBookText(bookTitle), pageMode: true, width: width, height: height, ready: width > 0 && height > 0, session: readerSessions.Add(1), cloudTimeout: defaultCloudTimeout, searchIndex: -1, kosyncLastPct: -1, cellW: defaultCellW, cellH: defaultCellH, photoCache: make(map[photoCacheKey]photoCacheEntry)}
 	m.prefs = config.DefaultPreferences()
 	if store, err := memory.Load(bookHash); err == nil && store != nil {
 		m.mem = store
@@ -120,7 +134,13 @@ func (m *readerModel) chapterVirtualCount() int {
 func (m *readerModel) clampLineOffset() {
 	m.lineOffset = min(max(m.lineOffset, 0), max(m.chapterVirtualCount()-1, 0))
 }
-func (m readerModel) Init() tea.Cmd                      { return readerTickCmd(m.bookHash) }
+func (m readerModel) Init() tea.Cmd {
+	tick := readerTickCmd(m.bookHash)
+	if cmd := m.setupKosync(); cmd != nil {
+		return tea.Batch(tick, cmd)
+	}
+	return tick
+}
 func (m *readerModel) setStatus(text string, isErr bool) { m.statusMsg, m.statusIsError = text, isErr }
 func (m *readerModel) setBookContext(author, path string) {
 	m.author, m.bookPath = author, path
@@ -331,6 +351,14 @@ func (m readerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case readerTickMsg:
 		return m.onTick(msg)
+	case dictMsg:
+		return m.onDict(msg)
+	case kosyncSetupMsg:
+		return m.onKosyncSetup(msg)
+	case kosyncFetchMsg:
+		return m.onKosyncFetch(msg)
+	case kosyncPutMsg:
+		return m.onKosyncPut(msg)
 	case tea.ImageSupportMsg:
 		m.setImageSupport(msg.Protocol, msg.CellWidth, msg.CellHeight)
 		return m, nil
@@ -378,6 +406,24 @@ func (m readerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				if msg.Button == tea.MouseWheelUp {
 					return m.handleImageKey("up")
+				}
+				return m, nil
+			}
+			if m.showLinks {
+				if msg.Button == tea.MouseWheelDown {
+					m.linkMove(1)
+				}
+				if msg.Button == tea.MouseWheelUp {
+					m.linkMove(-1)
+				}
+				return m, nil
+			}
+			if m.showDict {
+				if msg.Button == tea.MouseWheelDown {
+					m.dictScrollBy(1)
+				}
+				if msg.Button == tea.MouseWheelUp {
+					m.dictScrollBy(-1)
 				}
 				return m, nil
 			}
@@ -431,6 +477,12 @@ func (m readerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.showMemory {
 			return m.memKey(key)
 		}
+		if m.showDict {
+			return m.dictKey(key)
+		}
+		if m.showLinks {
+			return m.linksKey(key)
+		}
 		if m.showHelp {
 			switch key {
 			case "q", "esc", "?":
@@ -453,6 +505,10 @@ func (m readerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.searchKey(msg)
 		}
 		if m.selActive {
+			if key == "w" {
+				cmd := m.lookupSelection()
+				return m, cmd
+			}
 			return m.selectionKey(key)
 		}
 		if next, cmd, ok := m.promptKey(key); ok {
@@ -510,6 +566,8 @@ func (m readerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.openMemory()
 		case "v":
 			m.startSelection()
+		case "enter":
+			return m.openLinks()
 		case "B":
 			m.addBookmark()
 		case "y":
@@ -569,6 +627,12 @@ func (m readerModel) renderBase() string {
 	}
 	if m.showMemory && !tooSmall(m.width, m.height) {
 		return m.memoryView()
+	}
+	if m.showDict && !tooSmall(m.width, m.height) {
+		return m.dictView()
+	}
+	if m.showLinks && !tooSmall(m.width, m.height) {
+		return m.linksView()
 	}
 	if m.showHelp {
 		return m.helpView()
