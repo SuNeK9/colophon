@@ -3,14 +3,17 @@ package tui
 import (
 	"context"
 	"fmt"
+	"image/color"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
 
+	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/aliefe04/colophon/internal/config"
+	"github.com/aliefe04/colophon/internal/memory"
 	"github.com/aliefe04/colophon/internal/reader"
 )
 
@@ -55,6 +58,19 @@ type readerModel struct {
 	cancel                                   context.CancelFunc
 	offer                                    *nativeProgress
 	note                                     *cloudStatus
+	mem                                      *memory.Store
+	selActive                                bool
+	selAnchorRow, selRow                     int
+	selAnchorByte, selByte                   int
+	selColor                                 string
+	showMemory                               bool
+	memCursor, memScroll                     int
+	promptOpen                               bool
+	promptKind                               string
+	promptTargetID                           string
+	promptInput                              textinput.Model
+	sessionStart, lastTick                   time.Time
+	sessionRecorded                          bool
 }
 
 var readerSessions atomic.Uint64
@@ -62,6 +78,19 @@ var readerSessions atomic.Uint64
 func newReaderModel(content *reader.BookContent, bookHash, bookTitle string, pos *reader.Position, width, height int) readerModel {
 	m := readerModel{content: content, bookHash: bookHash, bookTitle: cleanBookText(bookTitle), pageMode: true, width: width, height: height, ready: width > 0 && height > 0, session: readerSessions.Add(1), cloudTimeout: defaultCloudTimeout, searchIndex: -1, cellW: defaultCellW, cellH: defaultCellH, photoCache: make(map[photoCacheKey]photoCacheEntry)}
 	m.prefs = config.DefaultPreferences()
+	if store, err := memory.Load(bookHash); err == nil && store != nil {
+		m.mem = store
+	} else {
+		m.mem = &memory.Store{}
+	}
+	m.selColor = "yellow"
+	m.sessionStart, m.lastTick = time.Now(), time.Now()
+	m.promptInput = textinput.New()
+	styles := m.promptInput.Styles()
+	styles.Focused.Prompt = accentStyle
+	styles.Blurred.Prompt = accentStyle
+	m.promptInput.SetStyles(styles)
+	m.promptInput.SetWidth(40)
 	if pos != nil && content != nil {
 		pos.ApplyMigration(content)
 		if pos.ChapterIndex >= 0 && pos.ChapterIndex < len(content.Chapters) {
@@ -91,7 +120,7 @@ func (m *readerModel) chapterVirtualCount() int {
 func (m *readerModel) clampLineOffset() {
 	m.lineOffset = min(max(m.lineOffset, 0), max(m.chapterVirtualCount()-1, 0))
 }
-func (m readerModel) Init() tea.Cmd                      { return nil }
+func (m readerModel) Init() tea.Cmd                      { return readerTickCmd(m.bookHash) }
 func (m *readerModel) setStatus(text string, isErr bool) { m.statusMsg, m.statusIsError = text, isErr }
 func (m *readerModel) setBookContext(author, path string) {
 	m.author, m.bookPath = author, path
@@ -212,6 +241,7 @@ func (m *readerModel) jumpChapter(direction int) {
 	}
 	for chapter := m.chapterIdx + direction; chapter >= 0 && chapter < len(m.content.Chapters); chapter += direction {
 		if index, ok := m.chapterRow(chapter); ok {
+			m.pushHistory()
 			m.setRow(index)
 			return
 		}
@@ -295,6 +325,12 @@ func (m readerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height, m.ready = msg.Width, msg.Height, true
 		m.ensureLayout()
+		if m.promptOpen {
+			w, _ := termSize(m.width, m.height)
+			m.promptInput.SetWidth(max(w-6, 10))
+		}
+	case readerTickMsg:
+		return m.onTick(msg)
 	case tea.ImageSupportMsg:
 		m.setImageSupport(msg.Protocol, msg.CellWidth, msg.CellHeight)
 		return m, nil
@@ -364,6 +400,11 @@ func (m readerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.phase == phaseSyncing {
 			return m, nil
 		}
+		if m.promptOpen {
+			var cmd tea.Cmd
+			m.promptInput, cmd = m.promptInput.Update(msg)
+			return m, cmd
+		}
 		if m.searchMode {
 			m.searchInput += printableRunes([]rune(msg.Content))
 		}
@@ -373,11 +414,22 @@ func (m readerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.phase == phaseSyncing && key != "ctrl+c" {
 			return m, nil
 		}
+		if key == "ctrl+c" {
+			m.finishSession()
+			m.invalidate()
+			return m, tea.Quit
+		}
+		if m.promptOpen {
+			return m.promptKeyInput(msg)
+		}
 		if m.showImage {
 			return m.handleImageKey(key)
 		}
 		if m.showTOC {
 			return m.tocKey(key)
+		}
+		if m.showMemory {
+			return m.memKey(key)
 		}
 		if m.showHelp {
 			switch key {
@@ -399,6 +451,9 @@ func (m readerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.searchMode {
 			return m.searchKey(msg)
+		}
+		if m.selActive {
+			return m.selectionKey(key)
 		}
 		if next, cmd, ok := m.promptKey(key); ok {
 			return next, cmd
@@ -451,6 +506,18 @@ func (m readerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.stepMatch(-1)
 		case "C":
 			return m.reviewCloud()
+		case "m":
+			m.openMemory()
+		case "v":
+			m.startSelection()
+		case "B":
+			m.addBookmark()
+		case "y":
+			return m.copyTopQuote()
+		case "Q":
+			return m.copyTopParagraph()
+		case "backspace":
+			m.historyBack()
 		case "down":
 			if m.pageMode {
 				m.pageDown()
@@ -474,8 +541,10 @@ func (m readerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "p":
 			m.prevChapter()
 		case "g":
+			m.pushHistory()
 			m.goToChapterStart()
 		case "G":
+			m.pushHistory()
 			m.goToChapterEnd()
 		}
 	}
@@ -485,11 +554,21 @@ func (m readerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m readerModel) View() tea.View { return tea.NewView(m.render()) }
 
 func (m readerModel) render() string {
+	if m.promptOpen {
+		return m.promptView()
+	}
+	return m.renderBase()
+}
+
+func (m readerModel) renderBase() string {
 	if m.showImage && !tooSmall(m.width, m.height) {
 		return m.imageView()
 	}
 	if m.showTOC && !tooSmall(m.width, m.height) {
 		return m.tocView()
+	}
+	if m.showMemory && !tooSmall(m.width, m.height) {
+		return m.memoryView()
 	}
 	if m.showHelp {
 		return m.helpView()
@@ -541,8 +620,9 @@ func (m readerModel) render() string {
 		if r.hyphen {
 			text += "-"
 		}
-		if !r.photo && (len(r.spans) > 0 || len(r.match) > 0) {
-			text = styledRuns(text, r.spans, r.match, style)
+		marks := m.rowMarks(i, r)
+		if !r.photo && (len(r.spans) > 0 || len(r.match) > 0 || len(marks) > 0) {
+			text = styledRunsMarked(text, r.spans, r.match, marks, style)
 		}
 		body = append(body, style.Width(column).Render(indent+text))
 	}
@@ -578,6 +658,17 @@ func (m readerModel) render() string {
 			headerRight = withSettings
 		}
 	}
+	if m.prefs.ShowHeader && !m.bookFooter() {
+		if n := m.minutesLeftInChapter(); n > 0 {
+			leftTime := fmt.Sprintf("%dm left", n)
+			if headerRight != "" {
+				headerRight += " · " + leftTime
+			} else {
+				headerRight = leftTime
+			}
+		}
+	}
+	headerRight = truncate(headerRight, w)
 	title := truncate(m.bookTitle, max(w-lipgloss.Width(headerRight)-1, 0))
 	header := readDim.Render(title) + strings.Repeat(" ", max(w-lipgloss.Width(title)-lipgloss.Width(headerRight), 0)) + readDim.Render(headerRight)
 	rule := readDim.Render(strings.Repeat("─", w))
@@ -744,10 +835,12 @@ func (m *readerModel) jumpTOC(index int) {
 	}
 	m.ensureLayout()
 	if entry.Line < 0 {
+		m.pushHistory()
 		m.setRow(m.layout.chapterStart(entry.Chapter))
 		return
 	}
 	line := min(entry.Line, len(m.content.Chapters[entry.Chapter].Lines)-1)
+	m.pushHistory()
 	m.setRow(m.layout.lineStart(entry.Chapter, m.content.Chapters[entry.Chapter].TitleHeight()+line))
 }
 
@@ -891,6 +984,7 @@ func (m *readerModel) stepMatch(delta int) {
 	if next < 0 {
 		next += total
 	}
+	m.pushHistory()
 	m.jumpToMatch(next)
 	m.setMatchStatus()
 }
@@ -918,7 +1012,15 @@ func (m readerModel) searchRow(width int) string {
 // of base. Every run carries the base style, so the reset at the end of an
 // italic word never drops the colour of the text after it.
 func styledRuns(text string, spans, matches []reader.Span, base lipgloss.Style) string {
-	if len(spans) == 0 && len(matches) == 0 {
+	return styledRunsMarked(text, spans, matches, nil, base)
+}
+
+// styledRunsMarked renders one row with its inline styles, highlight or
+// selection backgrounds, and search matches on top of base. Every run carries
+// the base style, so the reset at the end of an italic word never drops the
+// colour of the text after it.
+func styledRunsMarked(text string, spans, matches []reader.Span, marks []rowMark, base lipgloss.Style) string {
+	if len(spans) == 0 && len(matches) == 0 && len(marks) == 0 {
 		return text
 	}
 	bounds := []int{0, len(text)}
@@ -927,6 +1029,9 @@ func styledRuns(text string, spans, matches []reader.Span, base lipgloss.Style) 
 	}
 	for _, span := range matches {
 		bounds = append(bounds, min(max(span.Start, 0), len(text)), min(max(span.End, 0), len(text)))
+	}
+	for _, mark := range marks {
+		bounds = append(bounds, min(max(mark.Start, 0), len(text)), min(max(mark.End, 0), len(text)))
 	}
 	slices.Sort(bounds)
 	bounds = slices.Compact(bounds)
@@ -937,6 +1042,7 @@ func styledRuns(text string, spans, matches []reader.Span, base lipgloss.Style) 
 			continue
 		}
 		italic, bold, under, hit := false, false, false, false
+		var bg color.Color
 		for _, span := range spans {
 			if span.Start <= start && end <= span.End {
 				italic = italic || span.Italic
@@ -947,6 +1053,11 @@ func styledRuns(text string, spans, matches []reader.Span, base lipgloss.Style) 
 		for _, span := range matches {
 			if span.Start <= start && end <= span.End {
 				hit = true
+			}
+		}
+		for _, mark := range marks {
+			if mark.Start <= start && end <= mark.End && mark.Bg != nil {
+				bg = mark.Bg
 			}
 		}
 		run := base
@@ -960,7 +1071,10 @@ func styledRuns(text string, spans, matches []reader.Span, base lipgloss.Style) 
 			run = run.Underline(true)
 		}
 		if hit {
-			run = run.Background(colorSelection)
+			bg = colorSelection
+		}
+		if bg != nil {
+			run = run.Background(bg)
 		}
 		b.WriteString(run.Render(text[start:end]))
 	}

@@ -55,6 +55,11 @@ var (
 	readCaption   lipgloss.Style
 	readEpigraph  lipgloss.Style
 	readPullQuote lipgloss.Style
+
+	// Highlight overlays keyed by colour name. The palette is rebuilt by
+	// applyStyles so it follows the terminal background.
+	highlightColors map[string]color.Color
+	highlightStyles map[string]lipgloss.Style
 )
 
 // foreground sets a style foreground only when the palette names a color.
@@ -105,4 +110,23 @@ func applyStyles() {
 	readCaption = foreground(lipgloss.NewStyle().Italic(true), colorReadDim)
 	readEpigraph = foreground(lipgloss.NewStyle().Italic(true), colorReadText)
 	readPullQuote = foreground(lipgloss.NewStyle().Bold(true), colorReadText)
+
+	highlightColors = map[string]color.Color{
+		"yellow": adaptiveColor("#FBEFB5", "#5C4A18"),
+		"green":  adaptiveColor("#CFEBD3", "#234A2E"),
+		"blue":   adaptiveColor("#D2E4F7", "#223E5C"),
+		"pink":   adaptiveColor("#F8D6E2", "#5A2B3D"),
+	}
+	highlightStyles = make(map[string]lipgloss.Style, len(highlightColors))
+	for name, c := range highlightColors {
+		highlightStyles[name] = background(lipgloss.NewStyle(), c)
+	}
+}
+
+// highlightBackground returns the background colour for a highlight name.
+func highlightBackground(name string) color.Color {
+	if c, ok := highlightColors[name]; ok {
+		return c
+	}
+	return highlightColors["yellow"]
 }

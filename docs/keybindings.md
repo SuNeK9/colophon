@@ -85,12 +85,17 @@ Press `v` in the reader to start a selection.
 |-----|--------|
 | `v` | Start a selection at the cursor |
 | `←` `→` `↑` `↓` | Move the selection cursor |
+| `pgup` / `pgdn` | Move one page in the selection |
+| `home` / `end` | Move to the start or end of the row |
 | `h` or `enter` | Save the selection as a highlight |
 | `n` | Add or edit a note on the selection |
 | `c` | Change the highlight colour |
 | `y` | Copy the quote as Markdown |
 | `w` | Look up the selected word with `sdcv` |
 | `esc` | Cancel the selection |
+
+Outside selection mode, `y` copies the current quote as Markdown and `Q`
+copies the current paragraph as plain text.
 
 The `w` key needs `sdcv` on your `PATH` and a dictionary installed. If the
 tool is missing, Colophon shows a message.
@@ -130,7 +135,15 @@ Press `m` in the reader to open the memory panel.
 |-----|--------|
 | `j` / `↓` | Move down |
 | `k` / `↑` | Move up |
+| `pgup` / `pgdn` | Move one page |
+| `home` / `g` | Go to the first entry |
+| `end` / `G` | Go to the last entry |
 | `enter` | Jump to the selected bookmark, highlight, or history entry |
+| `d` | Delete the selected entry |
+| `e` | Edit the note of a highlight or rename a bookmark |
+| `c` | Change the colour of a highlight |
+| `y` | Copy a highlight quote or bookmark line |
+| `x` | Copy the whole memory as Markdown |
 | `m` / `q` / `esc` | Close the panel |
 
 The panel lists bookmarks, highlights, notes, reading history, and reading

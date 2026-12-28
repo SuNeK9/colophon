@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/aliefe04/colophon/internal/memory"
 	"github.com/aliefe04/colophon/internal/reader"
+	"github.com/aliefe04/colophon/internal/state"
 )
 
 // defaultCloudTimeout bounds each native request a reading session makes. A new
@@ -66,7 +69,150 @@ func (m *readerModel) saveLocal() bool {
 		m.setStatus(fmt.Sprintf("Position not saved: %v", err), true)
 		return false
 	}
+	_ = state.SaveLast(state.LastBook{
+		BookID:       m.bookHash,
+		BookTitle:    m.bookTitle,
+		Author:       m.author,
+		ChapterTitle: m.currentChapterTitle(),
+		Percent:      m.percent(),
+	})
 	return true
+}
+
+// ensureMem makes sure the reader has a memory store.
+func (m *readerModel) ensureMem() {
+	if m.mem == nil {
+		m.mem = &memory.Store{}
+	}
+}
+
+// saveMemory writes the memory store and ignores invalid book ID errors.
+func (m *readerModel) saveMemory() {
+	if m.mem == nil {
+		return
+	}
+	_ = m.mem.Save(m.bookHash)
+}
+
+// readerTickMsg keeps the reading-time counter up to date while a book is open.
+type readerTickMsg struct {
+	bookHash string
+}
+
+const readerTickInterval = 30 * time.Second
+
+func readerTickCmd(bookHash string) tea.Cmd {
+	return tea.Tick(readerTickInterval, func(time.Time) tea.Msg {
+		return readerTickMsg{bookHash: bookHash}
+	})
+}
+
+// onTick records the elapsed reading seconds and schedules the next tick.
+func (m readerModel) onTick(msg readerTickMsg) (tea.Model, tea.Cmd) {
+	if msg.bookHash != m.bookHash {
+		return m, nil
+	}
+	now := time.Now()
+	if m.lastTick.IsZero() {
+		if m.sessionStart.IsZero() {
+			m.lastTick = now
+		} else {
+			m.lastTick = m.sessionStart
+		}
+	}
+	elapsed := int(now.Sub(m.lastTick).Seconds())
+	m.ensureMem()
+	if elapsed > 0 {
+		m.mem.Stats.Seconds += elapsed
+	}
+	m.mem.Stats.LastRead = now.UTC().Truncate(time.Second)
+	m.lastTick = now
+	m.saveMemory()
+	return m, readerTickCmd(m.bookHash)
+}
+
+// finishSession records the remaining reading time and one session. It runs
+// at most once per reader session.
+func (m *readerModel) finishSession() {
+	if m.sessionRecorded {
+		return
+	}
+	m.sessionRecorded = true
+	now := time.Now()
+	m.ensureMem()
+	ref := m.lastTick
+	if ref.IsZero() {
+		ref = m.sessionStart
+	}
+	if !ref.IsZero() {
+		if elapsed := int(now.Sub(ref).Seconds()); elapsed >= 1 {
+			m.mem.Stats.Seconds += elapsed
+		}
+	}
+	m.mem.Stats.Sessions++
+	m.mem.Stats.LastRead = now.UTC().Truncate(time.Second)
+	m.lastTick = now
+	m.saveMemory()
+}
+
+// currentChapterTitle returns the trimmed chapter title. A book with several
+// untitled chapters falls back to its chapter number; a single chapter has no
+// title.
+func (m *readerModel) currentChapterTitle() string {
+	if ch := m.currentChapter(); ch != nil {
+		if title := strings.TrimSpace(cleanBookText(ch.Title)); title != "" {
+			return title
+		}
+	}
+	if m.content != nil && len(m.content.Chapters) > 1 {
+		return fmt.Sprintf("Chapter %d", m.chapterIdx+1)
+	}
+	return ""
+}
+
+// windowTitle names the book, chapter and progress for the terminal title.
+func (m *readerModel) windowTitle() string {
+	parts := make([]string, 0, 3)
+	if title := strings.TrimSpace(m.bookTitle); title != "" {
+		parts = append(parts, title)
+	}
+	if chapter := m.currentChapterTitle(); chapter != "" {
+		parts = append(parts, chapter)
+	}
+	if m.content != nil && len(m.content.Chapters) > 0 {
+		parts = append(parts, fmt.Sprintf("%d%%", m.percent()))
+	}
+	return strings.Join(parts, " · ")
+}
+
+// minutesLeftInChapter estimates the reading time left in the current chapter
+// at 220 words per minute.
+func (m *readerModel) minutesLeftInChapter() int {
+	ch := m.currentChapter()
+	if ch == nil || len(ch.Lines) == 0 {
+		return 0
+	}
+	m.ensureLayout()
+	start := max(m.lineOffset-ch.TitleHeight(), 0)
+	if len(m.layout.rows) > 0 {
+		row := m.layout.rows[m.rowIndex()]
+		if row.chapter == m.chapterIdx {
+			if row.title {
+				start = 0
+			} else if row.photo || row.line >= ch.TitleHeight() {
+				start = max(row.line-ch.TitleHeight(), 0)
+			}
+		}
+	}
+	start = min(start, len(ch.Lines))
+	words := 0
+	for _, line := range ch.Lines[start:] {
+		words += len(strings.Fields(line))
+	}
+	if words == 0 {
+		return 0
+	}
+	return max((words+219)/220, 1)
 }
 
 // target returns the EPUB pointer and percentage for the current place. ok is
@@ -154,6 +300,7 @@ func (m readerModel) leave() (tea.Model, tea.Cmd) {
 	if !m.saveLocal() {
 		return m, nil
 	}
+	m.finishSession()
 	m.invalidate()
 	m.note = nil
 	if !m.prefs.CloudSync {
@@ -353,6 +500,7 @@ func (m readerModel) promptKey(key string) (readerModel, tea.Cmd, bool) {
 		if !m.saveLocal() {
 			return m, nil, true
 		}
+		m.finishSession()
 		m.invalidate()
 		return m, leaveCmd(m.bookHash, nil, "Saved on this device only; Cloud was not updated", true), true
 

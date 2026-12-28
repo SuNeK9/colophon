@@ -138,6 +138,10 @@ func (a *App) Init() tea.Cmd {
 		cmd = a.shelf.Init()
 	case screenOPDS:
 		cmd = a.opds.Init()
+	case screenReader:
+		if a.reader != nil {
+			cmd = a.reader.Init()
+		}
 	}
 	support := requestImageSupportCmd()
 	if cmd == nil {
@@ -167,6 +171,10 @@ func (a *App) ProgramOptions() []tea.ProgramOption {
 
 func (a *App) Close() error {
 	cleanupTempFiles()
+	if r, ok := a.reader.(readerModel); ok {
+		r.finishSession()
+		a.reader = r
+	}
 	return nil
 }
 
@@ -575,17 +583,20 @@ func (a *App) View() tea.View {
 	} else {
 		view.MouseMode = tea.MouseModeNone
 	}
+	view.WindowTitle = "colophon"
 	switch a.screen {
 	case screenReader:
 		if r, ok := a.reader.(interface{ viewImages() []tea.Image }); ok {
 			view.Images = r.viewImages()
+		}
+		if r, ok := a.reader.(readerModel); ok && r.content != nil && len(r.content.Chapters) > 0 {
+			view.WindowTitle = r.windowTitle()
 		}
 	case screenShelf:
 		if s, ok := a.shelf.(interface{ viewImages() []tea.Image }); ok {
 			view.Images = s.viewImages()
 		}
 	}
-	view.WindowTitle = "colophon"
 	return view
 }
 
