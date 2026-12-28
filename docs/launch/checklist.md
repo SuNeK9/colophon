@@ -49,7 +49,7 @@ item only when the evidence exists in the repository or a release.
 - [x] AUR `colophon-bin` PKGBUILD in `packaging/aur/` (submission to AUR needs the maintainer account)
 - [x] Homebrew formula in `packaging/homebrew/` and published in `aliefe04/homebrew-tap`
 - [x] Omarchy package recipe (`packaging/omarchy/`) and `Install > TUI` guide
-- [ ] PR to `omacom/omarchy-pkgs` (`pkgbuilds/colophon-bin/` + `.omarchy/package.json`)
+- [x] PR to `omacom/omarchy-pkgs` (`pkgbuilds/colophon-bin/` + `.omarchy/package.json`): https://github.com/omacom/omarchy-pkgs/pull/6987
 - [ ] Entry on omarchyapps.com after the AUR package exists
 - [ ] Nix flake or `mise` snippet
 - [ ] Submit to awesome-tui and The Terminal Index
