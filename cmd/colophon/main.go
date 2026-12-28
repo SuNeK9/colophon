@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"regexp"
 	"runtime/debug"
 	"strings"
 
@@ -11,11 +12,13 @@ import (
 
 var version = "dev"
 
+var releaseTag = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
+
 func resolveVersion(v string, info *debug.BuildInfo, ok bool) string {
 	if v != "dev" && v != "" {
 		return v
 	}
-	if ok && info != nil && info.Main.Version != "" && info.Main.Version != "(devel)" {
+	if ok && info != nil && releaseTag.MatchString(info.Main.Version) {
 		return strings.TrimPrefix(info.Main.Version, "v")
 	}
 	return v
