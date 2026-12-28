@@ -24,6 +24,8 @@ OPDS catalogs, PocketBook Cloud and KOReader kosync if you want them.
 curl -fsSL https://raw.githubusercontent.com/aliefe04/colophon/main/install.sh | sh
 brew install aliefe04/tap/colophon
 go install github.com/aliefe04/colophon/cmd/colophon@latest
+
+Open to contributions.
 ```
 
 ## r/commandline
@@ -44,6 +46,8 @@ Two columns turn off for books with inline photos, CBR is not supported, PDF is 
 curl -fsSL https://raw.githubusercontent.com/aliefe04/colophon/main/install.sh | sh
 ```
 
+Open to contributions.
+
 Repo: https://github.com/aliefe04/colophon (MIT)
 
 ## r/unixporn
@@ -52,22 +56,19 @@ Repo: https://github.com/aliefe04/colophon (MIT)
 
 **Body:**
 
-`<SCREENSHOT/GIF>`
+colophon is a terminal ebook reader with a memory, written in Go with Bubble Tea. It reads EPUB, Markdown, HTML, FB2, CBZ, TXT, and PDF text, keeps highlights and notes in JSON, and uses two columns on wide terminals.
 
-colophon, a terminal ebook reader written in Go with Bubble Tea. It reads EPUB, Markdown, HTML, FB2, CBZ, TXT, and PDF text, keeps highlights and notes in JSON, and uses two columns on wide terminals.
+The attached GIF shows six rendered frames from a real terminal output stream: the local shelf, chapter typography, in-book search, a saved highlight, the memory panel, and the table of contents.
 
-- Terminal: `<TERMINAL>`
-- Font: `<FONT>`
-- Palette: `<PALETTE>`
-- WM: `<WM>`
 - tmux: `colophon title` prints the reading position
 - Theme: `terminal` follows the terminal palette
+- Source: https://github.com/aliefe04/colophon (MIT)
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/aliefe04/colophon/main/install.sh | sh
 ```
 
-https://github.com/aliefe04/colophon
+Open to contributions.
 
 ## r/linux
 
@@ -84,6 +85,8 @@ Two columns appear on wide terminals, but turn off for books with inline photos.
 ```sh
 curl -fsSL https://raw.githubusercontent.com/aliefe04/colophon/main/install.sh | sh
 ```
+
+Open to contributions.
 
 Releases: https://github.com/aliefe04/colophon/releases/tag/v0.2.0
 
@@ -109,15 +112,13 @@ The package is `colophon-reader-bin`, and the AUR package will use that name onc
 
 The binary is static, with x86_64 and aarch64 sources. `pdftotext` from poppler is needed for PDF text, and `sdcv` for dictionary lookup. The license installs to `/usr/share/licenses/colophon-reader-bin/`.
 
-Issues: https://github.com/aliefe04/colophon/issues
+Issues and contributions: https://github.com/aliefe04/colophon/issues
 
 ## r/Omarchy
 
 **Title:** colophon: terminal ebook reader with a memory
 
 **Body:**
-
-`<SCREENSHOT/GIF>`
 
 colophon is a terminal ebook reader that fits the Omarchy setup. The `terminal` theme follows the palette, and `colophon title` feeds the tmux status bar.
 
@@ -132,6 +133,8 @@ makepkg -si
 ```
 
 Then add it in the Omarchy menu under Install > TUI: name `colophon`, command `colophon`.
+
+Open to contributions.
 
 Guide: https://github.com/aliefe04/colophon/blob/main/docs/omarchy.md
 
@@ -154,6 +157,8 @@ curl -fsSL https://raw.githubusercontent.com/aliefe04/colophon/main/install.sh |
 Also `brew install aliefe04/tap/colophon` and `go install github.com/aliefe04/colophon/cmd/colophon@latest`.
 
 Limits: two columns turn off for books with inline photos, CBR is not supported, PDF is text only, DRM books will not open. New release, so rough edges.
+
+Open to contributions.
 
 https://github.com/aliefe04/colophon (MIT)
 
