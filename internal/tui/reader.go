@@ -17,6 +17,7 @@ import (
 type readerModel struct {
 	content                                  *reader.BookContent
 	bookHash, bookTitle                      string
+	author, bookPath                         string
 	chapterIdx, lineOffset                   int
 	withinLineOffset                         int // Source byte offset, independent of terminal width.
 	withinLinePart                           int
@@ -92,6 +93,9 @@ func (m *readerModel) clampLineOffset() {
 }
 func (m readerModel) Init() tea.Cmd                      { return nil }
 func (m *readerModel) setStatus(text string, isErr bool) { m.statusMsg, m.statusIsError = text, isErr }
+func (m *readerModel) setBookContext(author, path string) {
+	m.author, m.bookPath = author, path
+}
 func (m readerModel) contentWidth() int {
 	w, _ := termSize(m.width, m.height)
 	margin := min(m.prefs.HorizontalMargin, max((w-16)/2, 0))
@@ -114,15 +118,22 @@ func (m *readerModel) setImageSupport(protocol tea.ImageProtocol, cellW, cellH i
 func (m *readerModel) ensureLayout() {
 	w := m.contentWidth()
 	cellW, cellH := cellSize(m.cellW, m.cellH)
+	pageRows := 0
+	if m.pageMode && m.prefs.ChapterPageBreak {
+		pageRows = m.textCapacity()
+	}
 	options := flowOptions{
-		lineGap:      m.prefs.LineSpacing,
-		paragraphGap: m.prefs.ParagraphSpacing,
-		justify:      m.prefs.Alignment == "justify",
-		imageMode:    m.prefs.ImageMode,
-		imageHeight:  m.prefs.ImageHeight,
-		cellW:        cellW,
-		cellH:        cellH,
-		search:       m.searchQuery,
+		lineGap:         m.prefs.LineSpacing,
+		paragraphGap:    m.prefs.ParagraphSpacing,
+		justify:         m.prefs.Alignment == "justify",
+		imageMode:       m.prefs.ImageMode,
+		imageHeight:     m.prefs.ImageHeight,
+		cellW:           cellW,
+		cellH:           cellH,
+		search:          m.searchQuery,
+		hyphenation:     m.prefs.Hyphenation,
+		firstLineIndent: m.prefs.FirstLineIndent,
+		pageRows:        pageRows,
 	}
 	if m.layout == nil || m.layout.content != m.content || m.layout.width != w || m.layout.options != options {
 		m.layout = buildReaderLayout(m.content, w, options)
@@ -521,6 +532,14 @@ func (m readerModel) render() string {
 			style = readCaption.Align(lipgloss.Center)
 		case r.kind == reader.LineEpigraph:
 			style = readEpigraph.Align(lipgloss.Center)
+		case r.kind == reader.LinePullQuote:
+			style = readPullQuote.Align(lipgloss.Center)
+		}
+		if r.indent > 0 {
+			indent = strings.Repeat(" ", r.indent) + indent
+		}
+		if r.hyphen {
+			text += "-"
 		}
 		if !r.photo && (len(r.spans) > 0 || len(r.match) > 0) {
 			text = styledRuns(text, r.spans, r.match, style)
@@ -993,6 +1012,8 @@ func (m *readerModel) progressText() string {
 type OpenBookMsg struct {
 	Content             *reader.BookContent
 	BookHash, BookTitle string
+	BookAuthor          string
+	BookPath            string
 	Position            *reader.Position
 	PositionErr         error
 	PositionSavedAt     time.Time

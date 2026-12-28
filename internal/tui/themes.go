@@ -25,6 +25,22 @@ func fixedColor(hex string) color.Color {
 var colorBackground color.Color = adaptiveColor("#FAF8F2", "#171A20")
 
 func applyTheme(p config.Preferences) {
+	if p.Theme == "terminal" {
+		// The terminal theme uses the terminal's own foreground and only ANSI
+		// palette indices for emphasis, so it matches any terminal scheme.
+		colorText = nil
+		colorMuted = fixedColor("8")
+		colorFaint = fixedColor("8")
+		colorSelection = fixedColor("8")
+		colorBackground = nil
+		colorSuccess = fixedColor("2")
+		colorError = fixedColor("1")
+		colorAccent = fixedColor("3")
+		colorReadText = nil
+		colorReadDim = fixedColor("8")
+		applyStyles()
+		return
+	}
 	colorText = adaptiveColor("#22201C", "#EDE7DA")
 	colorMuted = adaptiveColor("#6B6459", "#A29A8B")
 	colorFaint = adaptiveColor("#C3BAA8", "#4B463E")

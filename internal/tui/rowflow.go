@@ -22,6 +22,8 @@ type visualRow struct {
 	photo                 bool
 	imageIndex            int
 	imageRow              int
+	hyphen                bool // display-only trailing hyphen; text has no hyphen
+	indent                int  // display-only leading spaces; offset stays exact
 }
 
 type flowOptions struct {
@@ -31,6 +33,9 @@ type flowOptions struct {
 	imageHeight           int
 	cellW, cellH          int
 	search                string // active search query, highlighted in rows
+	hyphenation           bool
+	firstLineIndent       bool
+	pageRows              int // page capacity for chapter page breaks; 0 disables
 }
 
 type readerLayout struct {
@@ -56,11 +61,29 @@ func cleanBookText(s string) string {
 // wrapSource wraps by grapheme-cell width and returns each row's source byte
 // offset. Whitespace is the only content dropped at a wrap boundary.
 func wrapSource(s string, width int) []visualRow {
+	return wrapSourceRows(s, wrapSpec{width: width})
+}
+
+type wrapSpec struct {
+	width, firstWidth int
+	firstIndent       int
+	hyphenate         bool
+}
+
+// wrapSourceRows wraps like wrapSource. firstWidth narrows the first row and
+// firstIndent is recorded on it for a first-line indent. hyphenate splits an
+// overflowing word with a display hyphen when the row already holds at least
+// four cells. Source offsets stay exact in every case.
+func wrapSourceRows(s string, spec wrapSpec) []visualRow {
 	s = strings.TrimSpace(cleanBookText(s))
 	if s == "" {
 		return []visualRow{{}}
 	}
-	width = max(width, 1)
+	width := max(spec.width, 1)
+	firstWidth := width
+	if spec.firstWidth > 0 {
+		firstWidth = max(spec.firstWidth, 1)
+	}
 	type cluster struct {
 		start, end, width int
 		blank             bool
@@ -72,6 +95,16 @@ func wrapSource(s string, width int) []visualRow {
 		clusters = append(clusters, cluster{a, b, g.Width(), strings.TrimSpace(g.Str()) == ""})
 	}
 	var rows []visualRow
+	rowWidth := firstWidth
+	firstRow := true
+	appendRow := func(row visualRow) {
+		if firstRow {
+			row.indent = spec.firstIndent
+			firstRow = false
+		}
+		rows = append(rows, row)
+		rowWidth = width
+	}
 	for start := 0; start < len(clusters); {
 		for start < len(clusters) && clusters[start].blank {
 			start++
@@ -82,7 +115,7 @@ func wrapSource(s string, width int) []visualRow {
 		end, cells, lastBlank := start, 0, -1
 		for end < len(clusters) {
 			c := clusters[end]
-			if cells+c.width > width && end > start {
+			if cells+c.width > rowWidth && end > start {
 				break
 			}
 			cells += c.width
@@ -90,8 +123,42 @@ func wrapSource(s string, width int) []visualRow {
 				lastBlank = end
 			}
 			end++
-			if cells >= width {
+			if cells >= rowWidth {
 				break
+			}
+		}
+		if spec.hyphenate && end < len(clusters) && !clusters[end].blank && lastBlank > start {
+			wordStart := lastBlank
+			for wordStart < len(clusters) && clusters[wordStart].blank {
+				wordStart++
+			}
+			wordEnd := wordStart
+			for wordEnd < len(clusters) && !clusters[wordEnd].blank {
+				wordEnd++
+			}
+			used, spaced := 0, 0
+			for k := start; k < lastBlank; k++ {
+				used += clusters[k].width
+			}
+			for k := start; k < wordStart && k < len(clusters); k++ {
+				spaced += clusters[k].width
+			}
+			if used >= 4 && wordStart < wordEnd {
+				word := s[clusters[wordStart].start:clusters[wordEnd-1].end]
+				if head, _, ok := reader.SplitHyphen(word, rowWidth-spaced-1); ok {
+					headEnd := clusters[wordStart].start + len(head)
+					next := wordStart
+					for next < wordEnd && clusters[next].start < headEnd {
+						next++
+					}
+					appendRow(visualRow{
+						text:   strings.TrimRight(s[clusters[start].start:headEnd], " \t"),
+						offset: clusters[start].start,
+						hyphen: true,
+					})
+					start = next
+					continue
+				}
 			}
 		}
 		cut := end
@@ -102,7 +169,7 @@ func wrapSource(s string, width int) []visualRow {
 			cut = start + 1
 		}
 		text := strings.TrimRight(s[clusters[start].start:clusters[cut-1].end], " \t")
-		rows = append(rows, visualRow{text: text, offset: clusters[start].start})
+		appendRow(visualRow{text: text, offset: clusters[start].start})
 		start = cut
 	}
 	return rows
@@ -125,6 +192,20 @@ func buildReaderLayout(content *reader.BookContent, width int, options flowOptio
 		for index := range ch.Images {
 			l.addresses = append(l.addresses, imageAddress{ci, index})
 		}
+		if options.pageRows > 0 && ci > 0 {
+			pad := (options.pageRows - len(l.rows)%options.pageRows) % options.pageRows
+			if pad > 0 {
+				filler := visualRow{chapter: ci - 1}
+				if n := len(l.rows); n > 0 && l.rows[n-1].chapter == ci-1 {
+					last := l.rows[n-1]
+					filler.line, filler.offset, filler.part = last.line, last.offset, last.part
+				}
+				for range pad {
+					filler.part++
+					l.rows = append(l.rows, filler)
+				}
+			}
+		}
 		if ch.TitleHeight() > 0 {
 			title := truncate(cleanBookText(strings.TrimSpace(ch.Title)), max(width-4, 1))
 			l.rows = append(l.rows, visualRow{text: title, chapter: ci, line: 0, title: true},
@@ -134,23 +215,37 @@ func buildReaderLayout(content *reader.BookContent, width int, options flowOptio
 		for li, text := range ch.Lines {
 			l.addImages(ch, ci, ch.TitleHeight()+li, false, 0)
 			kind := ch.KindAt(li)
-			// A quotation is indented, so it wraps one row narrower. Wrapping
-			// here, where the indent is known, keeps one terminal row per row.
-			lineWidth := width
-			if indentsReaderLine(kind) {
+			// A quotation is indented, so it wraps narrower. Wrapping here,
+			// where the indent is known, keeps one terminal row per row.
+			lineWidth, firstWidth, indent := width, width, 0
+			switch {
+			case indentsReaderLine(kind):
 				lineWidth = max(width-2, 1)
+				firstWidth = lineWidth
+			case kind == reader.LinePullQuote:
+				lineWidth = max(width-4, 1)
+				firstWidth = lineWidth
+			case kind == reader.LineBody && options.firstLineIndent:
+				indent = 2
+				firstWidth = max(width-2, 1)
 			}
 			lineSpans := ch.SpansAt(li)
 			lineMatches := matches[lineKey{ci, li}]
-			wrapped := wrapSource(text, lineWidth)
+			wrapped := wrapSourceRows(text, wrapSpec{
+				width:       lineWidth,
+				firstWidth:  firstWidth,
+				firstIndent: indent,
+				hyphenate:   options.hyphenation && kind == reader.LineBody,
+			})
 			for wi, row := range wrapped {
 				row.chapter, row.line, row.kind = ci, ch.TitleHeight()+li, kind
 				row.spans = rowSpans(lineSpans, row.offset, len(row.text))
 				row.match = rowSpans(lineMatches, row.offset, len(row.text))
-				if options.justify && kind == reader.LineBody && wi < len(wrapped)-1 {
+				if options.justify && kind == reader.LineBody && wi < len(wrapped)-1 && !row.hyphen {
 					plain := row.text
-					row.text, row.spans = justifyStyled(plain, row.spans, width)
-					_, row.match = justifyStyled(plain, row.match, width)
+					target := width - row.indent
+					row.text, row.spans = justifyStyled(plain, row.spans, target)
+					_, row.match = justifyStyled(plain, row.match, target)
 				}
 				l.rows = append(l.rows, row)
 				gap := options.lineGap

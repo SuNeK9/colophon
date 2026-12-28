@@ -46,44 +46,63 @@ var (
 	selectedMark  lipgloss.Style
 
 	// Reader chrome and body.
-	readText     lipgloss.Style
-	readDim      lipgloss.Style
-	readChapter  lipgloss.Style
-	readHeading  lipgloss.Style
-	readQuote    lipgloss.Style
-	readCite     lipgloss.Style
-	readCaption  lipgloss.Style
-	readEpigraph lipgloss.Style
+	readText      lipgloss.Style
+	readDim       lipgloss.Style
+	readChapter   lipgloss.Style
+	readHeading   lipgloss.Style
+	readQuote     lipgloss.Style
+	readCite      lipgloss.Style
+	readCaption   lipgloss.Style
+	readEpigraph  lipgloss.Style
+	readPullQuote lipgloss.Style
 )
+
+// foreground sets a style foreground only when the palette names a color.
+// The terminal theme leaves text uncolored so the terminal default shows.
+func foreground(s lipgloss.Style, c color.Color) lipgloss.Style {
+	if c == nil {
+		return s
+	}
+	return s.Foreground(c)
+}
+
+// background sets a style background only when the palette names a color.
+func background(s lipgloss.Style, c color.Color) lipgloss.Style {
+	if c == nil {
+		return s
+	}
+	return s.Background(c)
+}
 
 func init() { applyStyles() }
 
 // applyStyles rebuilds every style from the current colours. applyTheme calls
 // it after changing the palette.
 func applyStyles() {
-	titleStyle = lipgloss.NewStyle().Bold(true).Foreground(colorAccent)
-	textStyle = lipgloss.NewStyle().Foreground(colorText)
-	boldStyle = lipgloss.NewStyle().Bold(true).Foreground(colorText)
-	mutedStyle = lipgloss.NewStyle().Foreground(colorMuted)
-	labelStyle = lipgloss.NewStyle().Bold(true).Foreground(colorMuted)
-	faintStyle = lipgloss.NewStyle().Foreground(colorFaint)
-	accentStyle = lipgloss.NewStyle().Foreground(colorAccent)
-	errorStyle = lipgloss.NewStyle().Bold(true).Foreground(colorError)
-	successStyle = lipgloss.NewStyle().Foreground(colorSuccess)
-	keyStyle = lipgloss.NewStyle().Bold(true).Foreground(colorText)
-	progressFill = lipgloss.NewStyle().Foreground(colorAccent)
-	progressEmpty = lipgloss.NewStyle().Foreground(colorFaint)
+	titleStyle = foreground(lipgloss.NewStyle().Bold(true), colorAccent)
+	textStyle = foreground(lipgloss.NewStyle(), colorText)
+	boldStyle = foreground(lipgloss.NewStyle().Bold(true), colorText)
+	mutedStyle = foreground(lipgloss.NewStyle(), colorMuted)
+	labelStyle = foreground(lipgloss.NewStyle().Bold(true), colorMuted)
+	faintStyle = foreground(lipgloss.NewStyle(), colorFaint)
+	accentStyle = foreground(lipgloss.NewStyle(), colorAccent)
+	errorStyle = foreground(lipgloss.NewStyle().Bold(true), colorError)
+	successStyle = foreground(lipgloss.NewStyle(), colorSuccess)
+	keyStyle = foreground(lipgloss.NewStyle().Bold(true), colorText)
+	progressFill = foreground(lipgloss.NewStyle(), colorAccent)
+	progressEmpty = foreground(lipgloss.NewStyle(), colorFaint)
 
-	selectedStyle = lipgloss.NewStyle().Bold(true).Foreground(colorText).Background(colorSelection)
-	selectedMeta = lipgloss.NewStyle().Foreground(colorMuted).Background(colorSelection)
-	selectedMark = lipgloss.NewStyle().Bold(true).Foreground(colorAccent).Background(colorSelection)
+	selectedStyle = background(foreground(lipgloss.NewStyle().Bold(true), colorText), colorSelection)
+	selectedMeta = background(foreground(lipgloss.NewStyle(), colorMuted), colorSelection)
+	selectedMark = background(foreground(lipgloss.NewStyle().Bold(true), colorAccent), colorSelection)
 
-	readText = lipgloss.NewStyle().Foreground(colorReadText)
-	readDim = lipgloss.NewStyle().Foreground(colorReadDim)
-	readChapter = lipgloss.NewStyle().Bold(true).Foreground(colorAccent)
-	readHeading = lipgloss.NewStyle().Bold(true).Foreground(colorReadText)
-	readQuote = lipgloss.NewStyle().Italic(true).Foreground(colorReadText)
-	readCite = lipgloss.NewStyle().Italic(true).Foreground(colorReadDim)
-	readCaption = lipgloss.NewStyle().Italic(true).Foreground(colorReadDim)
-	readEpigraph = lipgloss.NewStyle().Italic(true).Foreground(colorReadText)
+	readText = foreground(lipgloss.NewStyle(), colorReadText)
+	readDim = foreground(lipgloss.NewStyle(), colorReadDim)
+	readChapter = foreground(lipgloss.NewStyle().Bold(true), colorAccent)
+	readHeading = foreground(lipgloss.NewStyle().Bold(true), colorReadText)
+	readQuote = foreground(lipgloss.NewStyle().Italic(true), colorReadText)
+	readCite = foreground(lipgloss.NewStyle().Italic(true), colorReadDim)
+	readCaption = foreground(lipgloss.NewStyle().Italic(true), colorReadDim)
+	readEpigraph = foreground(lipgloss.NewStyle().Italic(true), colorReadText)
+	readPullQuote = foreground(lipgloss.NewStyle().Bold(true), colorReadText)
 }
