@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 
 	"golang.org/x/net/html"
 )
@@ -89,25 +91,34 @@ func parseEPUB(data []byte, ptr *epubPointer) (*BookContent, Bookmark, error) {
 	// Step 3: Read spine items in order. Each item keeps its package step, so a
 	// skipped item does not shift the pointer.
 	opfDir := filepath.Dir(opfPath)
-	var chapters []Chapter
+	tasks := make([]spineTask, 0, len(opf.spine))
 	for _, item := range opf.spine {
 		entry, ok := opf.manifest[item.idref]
 		if !ok {
 			continue
 		}
-		contentPath := filepath.ToSlash(filepath.Join(opfDir, entry.href))
-
+		task := spineTask{item: item, contentPath: filepath.ToSlash(filepath.Join(opfDir, entry.href))}
 		located := ptr != nil && item.step == ptr.itemref
 		if located && !item.matchesID(ptr.itemrefID) {
-			bm = Bookmark{Err: fmt.Errorf("spine item /%d does not match the pointer's ID", item.step)}
+			task.mismatch = true
 			located = false
 		}
-		var steps []cfiStep
+		task.located = located
 		if located {
-			steps = ptr.steps
+			task.steps = ptr.steps
 		}
-
-		xc, err := extractChapterText(zr, contentPath, steps, item.step)
+		tasks = append(tasks, task)
+	}
+	extractions := extractSpineChapters(zr, tasks)
+	var chapters []Chapter
+	for i, task := range tasks {
+		item := task.item
+		if task.mismatch {
+			bm = Bookmark{Err: fmt.Errorf("spine item /%d does not match the pointer's ID", item.step)}
+		}
+		contentPath := task.contentPath
+		located := task.located
+		xc, err := extractions[i].xc, extractions[i].err
 		if err != nil {
 			if located {
 				bm = Bookmark{Err: fmt.Errorf("spine item /%d unreadable: %w", item.step, err)}
@@ -167,6 +178,53 @@ func parseEPUB(data []byte, ptr *epubPointer) (*BookContent, Bookmark, error) {
 	}
 	content.TOC = resolveTOC(readTOC(zr, opfPath, opf), chapterPaths, chapterIDs)
 	return content, bm, nil
+}
+
+type spineTask struct {
+	item        spineItem
+	contentPath string
+	located     bool
+	steps       []cfiStep
+	mismatch    bool
+}
+
+type chapterExtraction struct {
+	xc  xhtmlChapter
+	err error
+}
+
+func extractSpineChapters(zr *zip.Reader, tasks []spineTask) []chapterExtraction {
+	results := make([]chapterExtraction, len(tasks))
+	if len(tasks) == 0 {
+		return results
+	}
+	workers := runtime.GOMAXPROCS(0)
+	if workers <= 1 || len(tasks) < 2 {
+		for i := range tasks {
+			results[i].xc, results[i].err = extractChapterText(zr, tasks[i].contentPath, tasks[i].steps, tasks[i].item.step)
+		}
+		return results
+	}
+	if workers > len(tasks) {
+		workers = len(tasks)
+	}
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for w := 0; w < workers; w++ {
+		go func() {
+			defer wg.Done()
+			for i := range jobs {
+				results[i].xc, results[i].err = extractChapterText(zr, tasks[i].contentPath, tasks[i].steps, tasks[i].item.step)
+			}
+		}()
+	}
+	for i := range tasks {
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
+	return results
 }
 
 // coverManifestItem returns the manifest item of the cover image. An item with
