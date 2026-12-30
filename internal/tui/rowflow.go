@@ -93,14 +93,15 @@ type graphemeCluster struct {
 // overflowing word with a display hyphen when the row already holds at least
 // four cells. Source offsets stay exact in every case.
 func wrapSourceRows(s string, spec wrapSpec) []visualRow {
-	rows, _ := wrapSourceRowsBuf(s, spec, nil)
+	rows, _ := wrapSourceRowsBuf(s, spec, nil, nil)
 	return rows
 }
 
-func wrapSourceRowsBuf(s string, spec wrapSpec, clusters []graphemeCluster) ([]visualRow, []graphemeCluster) {
+func wrapSourceRowsBuf(s string, spec wrapSpec, clusters []graphemeCluster, rows []visualRow) ([]visualRow, []graphemeCluster) {
 	s = strings.TrimSpace(cleanBookText(s))
+	rows = rows[:0]
 	if s == "" {
-		return []visualRow{{}}, clusters[:0]
+		return append(rows, visualRow{}), clusters[:0]
 	}
 	width := max(spec.width, 1)
 	firstWidth := width
@@ -124,7 +125,6 @@ func wrapSourceRowsBuf(s string, spec wrapSpec, clusters []graphemeCluster) ([]v
 			clusters = append(clusters, graphemeCluster{a, b, g.Width(), strings.TrimSpace(s[a:b]) == ""})
 		}
 	}
-	var rows []visualRow
 	rowWidth := firstWidth
 	firstRow := true
 	appendRow := func(row visualRow) {
@@ -210,6 +210,20 @@ func buildReaderLayout(content *reader.BookContent, width int, options flowOptio
 	if content == nil {
 		return l
 	}
+	capHint := 0
+	for _, ch := range content.Chapters {
+		capHint += ch.TitleHeight()
+		for _, text := range ch.Lines {
+			rows := utf8.RuneCountInString(text)/l.width + 2 + options.paragraphGap
+			if rows < 2 {
+				rows = 2
+			}
+			capHint += rows
+		}
+	}
+	if capHint > 0 {
+		l.rows = make([]visualRow, 0, capHint)
+	}
 	type lineKey struct{ chapter, line int }
 	matches := map[lineKey][]reader.Span{}
 	if options.search != "" {
@@ -219,6 +233,7 @@ func buildReaderLayout(content *reader.BookContent, width int, options flowOptio
 		}
 	}
 	var clusterBuf []graphemeCluster
+	var rowBuf []visualRow
 	for ci, ch := range content.Chapters {
 		for index := range ch.Images {
 			l.addresses = append(l.addresses, imageAddress{ci, index})
@@ -268,7 +283,8 @@ func buildReaderLayout(content *reader.BookContent, width int, options flowOptio
 				firstWidth:  firstWidth,
 				firstIndent: indent,
 				hyphenate:   options.hyphenation && kind == reader.LineBody,
-			}, clusterBuf)
+			}, clusterBuf, rowBuf)
+			rowBuf = wrapped
 			for wi, row := range wrapped {
 				row.chapter, row.line, row.kind = ci, ch.TitleHeight()+li, kind
 				row.spans = rowSpans(lineSpans, row.offset, len(row.text))
