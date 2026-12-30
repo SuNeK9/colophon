@@ -283,6 +283,40 @@ func clipSpans(spans []Span, lead, end int) []Span {
 // trailing space. The two booleans report whether the source had leading or
 // trailing whitespace, which decides where spaces go between inline chunks.
 func collapseSpace(s string) (text string, leading, trailing bool) {
+	if printableASCII(s) {
+		leading = len(s) > 0 && s[0] == ' '
+		trailing = len(s) > 0 && s[len(s)-1] == ' '
+		start, end := 0, len(s)
+		for start < end && s[start] == ' ' {
+			start++
+		}
+		for end > start && s[end-1] == ' ' {
+			end--
+		}
+		if start == end {
+			return "", leading, trailing
+		}
+		for i := start; i+1 < end; i++ {
+			if s[i] == ' ' && s[i+1] == ' ' {
+				b := make([]byte, 0, end-start)
+				space := false
+				for j := start; j < end; j++ {
+					c := s[j]
+					if c == ' ' {
+						if space {
+							continue
+						}
+						space = true
+					} else {
+						space = false
+					}
+					b = append(b, c)
+				}
+				return string(b), leading, trailing
+			}
+		}
+		return s[start:end], leading, trailing
+	}
 	leading = s != strings.TrimLeftFunc(s, unicode.IsSpace)
 	trailing = s != strings.TrimRightFunc(s, unicode.IsSpace)
 	var b strings.Builder
@@ -302,6 +336,15 @@ func collapseSpace(s string) (text string, leading, trailing bool) {
 		b.WriteRune(r)
 	}
 	return b.String(), leading, trailing
+}
+
+func printableASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < 32 || s[i] >= 127 {
+			return false
+		}
+	}
+	return true
 }
 
 // startKind is the kind of the line that is about to start. The caption, the

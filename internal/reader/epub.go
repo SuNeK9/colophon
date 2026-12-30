@@ -352,7 +352,16 @@ func readZipFile(f *zip.File) ([]byte, error) {
 		return nil, err
 	}
 	defer rc.Close()
-	return io.ReadAll(rc)
+	size := f.UncompressedSize64
+	if size == 0 || size > uint64(maxBookSize) {
+		return io.ReadAll(rc)
+	}
+	var buf bytes.Buffer
+	buf.Grow(int(size))
+	if _, err := buf.ReadFrom(rc); err != nil {
+		return buf.Bytes(), err
+	}
+	return buf.Bytes(), nil
 }
 
 func extractChapterText(zr *zip.Reader, contentPath string, steps []cfiStep, itemref int) (xhtmlChapter, error) {
