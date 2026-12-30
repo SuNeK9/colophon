@@ -291,6 +291,9 @@ func (l *styledLine) finish() (string, []Span) {
 	lead := len(raw) - len(left)
 	trimmed := strings.TrimRightFunc(left, unicode.IsSpace)
 	end := lead + len(trimmed)
+	if lead == 0 && end == len(raw) {
+		return raw, l.spans
+	}
 	var spans []Span
 	for _, sp := range l.spans {
 		start := max(sp.Start, lead) - lead

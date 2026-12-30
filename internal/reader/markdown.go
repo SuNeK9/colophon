@@ -3,11 +3,14 @@ package reader
 import (
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/text"
 )
+
+var markdownParser = sync.OnceValue(goldmark.DefaultParser)
 
 type mdContext struct {
 	quote  bool
@@ -24,7 +27,7 @@ func parseMarkdown(data []byte) (*BookContent, error) {
 	if len(data) > maxBookSize {
 		return nil, tooLargeError(len(data))
 	}
-	doc := goldmark.DefaultParser().Parse(text.NewReader(data))
+	doc := markdownParser().Parse(text.NewReader(data))
 	b := &mdBuilder{source: data, cur: -1}
 	b.walkChildren(doc, mdContext{})
 	return &BookContent{Chapters: b.chapters, Format: "markdown"}, nil
