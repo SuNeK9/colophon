@@ -30,25 +30,35 @@ func IsSupported(path string) bool {
 // LoadFile loads a book from a file on disk. The format is chosen by file
 // extension, with content sniffing when the extension is unknown.
 func LoadFile(path string) (*BookContent, error) {
+	content, _, err := LoadFileBytes(path)
+	return content, err
+}
+
+// LoadFileBytes loads a book from a file on disk and also returns the raw file
+// bytes for non-PDF formats. PDF books are parsed from the path, so their bytes
+// are nil.
+func LoadFileBytes(path string) (*BookContent, []byte, error) {
 	info, err := os.Stat(path)
 	if err != nil {
-		return nil, fmt.Errorf("read book: %w", err)
+		return nil, nil, fmt.Errorf("read book: %w", err)
 	}
 	if info.Size() > maxBookSize {
-		return nil, tooLargeError(int(info.Size()))
+		return nil, nil, tooLargeError(int(info.Size()))
 	}
 
 	ext := strings.ToLower(filepath.Ext(path))
 	if ext == ".pdf" {
 		content, err := parsePDFPath(path)
-		return finishContent(content, "pdf", path, err)
+		content, err = finishContent(content, "pdf", path, err)
+		return content, nil, err
 	}
 
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("read book: %w", err)
+		return nil, nil, fmt.Errorf("read book: %w", err)
 	}
-	return loadBookData(data, path)
+	content, err := loadBookData(data, path)
+	return content, data, err
 }
 
 // LoadBytes loads a book from memory. name is used for format dispatch and as

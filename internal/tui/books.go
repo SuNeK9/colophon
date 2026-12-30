@@ -91,14 +91,20 @@ func hashFileSHA256(path string) (string, error) {
 // descriptive error when the file cannot be parsed or has no readable content.
 func startOpenBook(opts StartOptions) (OpenBookMsg, error) {
 	if opts.OpenPath != "" {
-		content, err := reader.LoadFile(opts.OpenPath)
+		content, data, err := reader.LoadFileBytes(opts.OpenPath)
 		if err != nil {
 			return OpenBookMsg{}, fmt.Errorf("open %s: %w", opts.OpenPath, err)
 		}
 		if content == nil || content.TotalLines() == 0 {
 			return OpenBookMsg{}, fmt.Errorf("open %s: book has no readable content", opts.OpenPath)
 		}
-		id, err := hashFileSHA256(opts.OpenPath)
+		var id string
+		if data == nil {
+			id, err = hashFileSHA256(opts.OpenPath)
+		} else {
+			sum := sha256.Sum256(data)
+			id = hex.EncodeToString(sum[:])
+		}
 		if err != nil {
 			return OpenBookMsg{}, fmt.Errorf("open %s: %w", opts.OpenPath, err)
 		}
@@ -165,14 +171,20 @@ func startOpenBook(opts StartOptions) (OpenBookMsg, error) {
 // its content, loads its saved position, and reports the result. A failure is
 // an OpenBookMsg with Err set and Origin naming the starting screen.
 func openLocalBookMsg(path string, origin screen) OpenBookMsg {
-	content, err := reader.LoadFile(path)
+	content, data, err := reader.LoadFileBytes(path)
 	if err != nil {
 		return OpenBookMsg{Err: fmt.Errorf("open %s: %w", filepath.Base(path), err), Origin: origin}
 	}
 	if content == nil || content.TotalLines() == 0 {
 		return OpenBookMsg{Err: fmt.Errorf("open %s: book has no readable content", filepath.Base(path)), Origin: origin}
 	}
-	id, err := hashFileSHA256(path)
+	var id string
+	if data == nil {
+		id, err = hashFileSHA256(path)
+	} else {
+		sum := sha256.Sum256(data)
+		id = hex.EncodeToString(sum[:])
+	}
 	if err != nil {
 		return OpenBookMsg{Err: fmt.Errorf("open %s: %w", filepath.Base(path), err), Origin: origin}
 	}
