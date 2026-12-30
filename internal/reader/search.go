@@ -39,13 +39,11 @@ func FindMatches(content *BookContent, query string) []Match {
 	for ci := range content.Chapters {
 		ch := &content.Chapters[ci]
 		for li, line := range ch.Lines {
-			var spans [][2]int
 			if asciiNeedle && isASCII(line) {
-				spans = lineMatchSpansASCII(line, needleASCII)
-			} else {
-				spans = lineMatchSpans(line, needle)
+				matches = appendMatchesASCII(matches, ci, li, line, needleASCII)
+				continue
 			}
-			for _, span := range spans {
+			for _, span := range lineMatchSpans(line, needle) {
 				matches = append(matches, Match{Chapter: ci, Line: li, Start: span[0], End: span[1]})
 			}
 		}
@@ -62,15 +60,14 @@ func isASCII(s string) bool {
 	return true
 }
 
-func lineMatchSpansASCII(line string, needle []byte) [][2]int {
-	if len(needle) == 0 || len(line) == 0 {
-		return nil
+func appendMatchesASCII(matches []Match, chapter, line int, s string, needle []byte) []Match {
+	if len(needle) == 0 || len(s) == 0 {
+		return matches
 	}
-	var spans [][2]int
-	for i := 0; i+len(needle) <= len(line); {
+	for i := 0; i+len(needle) <= len(s); {
 		matched := true
 		for j, want := range needle {
-			c := line[i+j]
+			c := s[i+j]
 			if c >= 'A' && c <= 'Z' {
 				c += 'a' - 'A'
 			}
@@ -80,13 +77,13 @@ func lineMatchSpansASCII(line string, needle []byte) [][2]int {
 			}
 		}
 		if matched {
-			spans = append(spans, [2]int{i, i + len(needle)})
+			matches = append(matches, Match{Chapter: chapter, Line: line, Start: i, End: i + len(needle)})
 			i += len(needle)
 			continue
 		}
 		i++
 	}
-	return spans
+	return matches
 }
 
 // lineMatchSpans finds the byte ranges of needle in one line. Each rune is
