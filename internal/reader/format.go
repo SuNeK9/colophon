@@ -250,6 +250,9 @@ func (l *styledLine) writeRaw(s string) {
 }
 
 func (l *styledLine) write(s string, italic, bold, under bool) {
+	if l.writePlainASCII(s, italic, bold, under) {
+		return
+	}
 	pendingSpace := false
 	wrote := false
 	spanStart, spanEnd := 0, 0
@@ -283,6 +286,29 @@ func (l *styledLine) write(s string, italic, bold, under bool) {
 	if wrote {
 		l.addSpan(spanStart, spanEnd, italic, bold, under)
 	}
+}
+
+func (l *styledLine) writePlainASCII(s string, italic, bold, under bool) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == ' ' {
+			if i == 0 || i == len(s)-1 || s[i-1] == ' ' {
+				return false
+			}
+			continue
+		}
+		if c < 0x21 || c > 0x7e {
+			return false
+		}
+	}
+	start := l.b.Len()
+	l.b.WriteString(s)
+	l.lastSpace = false
+	l.addSpan(start, l.b.Len(), italic, bold, under)
+	return true
 }
 
 func (l *styledLine) addSpan(start, end int, italic, bold, under bool) {
