@@ -76,6 +76,7 @@ func DefaultDirs() []string {
 func Scan(dirs []string) ([]Entry, error) {
 	dataDir := config.DataDir()
 	idx := loadIndex()
+	dirty := idx.Version != indexVersion
 	now := time.Now().UTC()
 	seen := make(map[string]bool)
 	var entries []Entry
@@ -100,19 +101,29 @@ func Scan(dirs []string) ([]Entry, error) {
 		modTime := info.ModTime().UTC()
 
 		if old, ok := idx.Entries[abs]; ok && old.ID != "" && old.Size == size && old.ModTime.Equal(modTime) {
-			old.Path = abs
+			if old.Path != abs {
+				old.Path = abs
+				idx.Entries[abs] = old
+				dirty = true
+			}
 			entries = append(entries, old)
 			return
 		}
 
 		id, err := hashFile(abs)
 		if err != nil {
-			delete(idx.Entries, abs)
+			if _, had := idx.Entries[abs]; had {
+				delete(idx.Entries, abs)
+				dirty = true
+			}
 			return
 		}
 		content, err := reader.LoadFile(abs)
 		if err != nil || content == nil {
-			delete(idx.Entries, abs)
+			if _, had := idx.Entries[abs]; had {
+				delete(idx.Entries, abs)
+				dirty = true
+			}
 			return
 		}
 
@@ -151,6 +162,7 @@ func Scan(dirs []string) ([]Entry, error) {
 		}
 		idx.Entries[abs] = entry
 		entries = append(entries, entry)
+		dirty = true
 	}
 
 	for _, root := range dirs {
@@ -204,8 +216,10 @@ func Scan(dirs []string) ([]Entry, error) {
 		})
 	}
 
-	if err := writeIndex(idx); err != nil {
-		return entries, err
+	if dirty {
+		if err := writeIndex(idx); err != nil {
+			return entries, err
+		}
 	}
 	Sort(entries, "recent")
 	return entries, nil
