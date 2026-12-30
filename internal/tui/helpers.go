@@ -57,6 +57,19 @@ func truncate(s string, width int) string {
 	if width <= 0 {
 		return ""
 	}
+	ascii := true
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x20 || s[i] >= 0x7f {
+			ascii = false
+			break
+		}
+	}
+	if ascii {
+		if len(s) <= width {
+			return s
+		}
+		return s[:width-1] + "…"
+	}
 	s = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
 			return ' '
