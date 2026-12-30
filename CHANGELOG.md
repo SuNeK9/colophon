@@ -7,10 +7,30 @@ Colophon uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Fixed
+## [0.3.0] - 2026-12-30
+
+### Added
 
 - Books with color or grayscale inline photos now use both reading columns
   when the terminal is wide enough.
+
+### Performance
+
+- Reading layout is built 97.7% faster on large chapters. Row buffers are
+  reused, ASCII grapheme clustering has a fast path, and imageless chapters
+  skip photo layout work.
+- Reader rendering is 56.3% faster. Plain rows and styled selection rows
+  reuse cached ANSI sequences instead of rebuilding styles every frame.
+- EPUB opening is 66.9% faster. Chapters are extracted in parallel, zip reads
+  are preallocated, and text cleanup avoids extra copies.
+- Search is 80.3% faster on common terms and 39.7% faster on typographic
+  Unicode text, with up to 95% less allocation.
+- Cold shelf scans are 41.6% faster and warm scans are 70.3% faster. Unchanged
+  indexes are not rewritten and changed books are read once for hashing and
+  parsing.
+- Memory loading uses 40% less memory. Saving and exporting stream JSON with
+  fewer allocations.
+- OPDS Atom parsing is 26.5% faster, and line truncation is 96.9% faster.
 
 ## [0.2.0] - 2026-12-28
 
@@ -72,7 +92,8 @@ Colophon uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Linux and macOS builds for amd64 and arm64, with `.deb` and `.rpm` packages,
   checksums, an install script, an AUR PKGBUILD, and a Homebrew formula.
 
-[Unreleased]: https://github.com/aliefe04/colophon/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/aliefe04/colophon/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/aliefe04/colophon/releases/tag/v0.3.0
 [0.2.0]: https://github.com/aliefe04/colophon/releases/tag/v0.2.0
 [0.1.1]: https://github.com/aliefe04/colophon/releases/tag/v0.1.1
 [0.1.0]: https://github.com/aliefe04/colophon/releases/tag/v0.1.0
