@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -105,7 +106,16 @@ func fitLine(line string, width int) string {
 			return line
 		}
 		if !strings.ContainsRune(line, '\x1b') {
-			return line[:width]
+			ascii := true
+			for i := 0; i < len(line); i++ {
+				if line[i] >= 0x7f {
+					ascii = false
+					break
+				}
+			}
+			if ascii {
+				return line[:width]
+			}
 		}
 	}
 	return ansi.Truncate(line, width, "")
@@ -135,11 +145,31 @@ func asciiANSIWidth(s string) int {
 			continue
 		}
 		if c < 0x20 || c >= 0x7f {
-			return -1
+			if c < utf8.RuneSelf {
+				return -1
+			}
+			r, size := utf8.DecodeRuneInString(s[i:])
+			if r == utf8.RuneError && size == 1 || !simpleWidthOne(r) {
+				return -1
+			}
+			cells++
+			i += size - 1
+			continue
 		}
 		cells++
 	}
 	return cells
+}
+
+func simpleWidthOne(r rune) bool {
+	if r >= 0x2500 && r <= 0x257f {
+		return true
+	}
+	switch r {
+	case '·', '…', '—', '–', '›', '•', '▏':
+		return true
+	}
+	return false
 }
 
 // wrapText word-wraps plain text to width cells and returns its rows.
