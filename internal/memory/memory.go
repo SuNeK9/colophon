@@ -148,12 +148,6 @@ func (s *Store) Save(bookID string) error {
 		return fmt.Errorf("create memory dir: %w", err)
 	}
 
-	data, err := json.MarshalIndent(s, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshal memory: %w", err)
-	}
-	data = append(data, '\n')
-
 	tmp, err := os.CreateTemp(dir, bookID+".*.tmp")
 	if err != nil {
 		return fmt.Errorf("create temp file: %w", err)
@@ -163,11 +157,9 @@ func (s *Store) Save(bookID string) error {
 		tmp.Close()
 		os.Remove(tmpName)
 	}
-	if err := tmp.Chmod(0600); err != nil {
-		cleanup()
-		return fmt.Errorf("chmod temp file: %w", err)
-	}
-	if _, err := tmp.Write(data); err != nil {
+	enc := json.NewEncoder(tmp)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(s); err != nil {
 		cleanup()
 		return fmt.Errorf("write temp file: %w", err)
 	}
