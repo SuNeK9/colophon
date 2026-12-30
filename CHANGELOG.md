@@ -7,6 +7,22 @@ Colophon uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-30
+
+### Performance
+
+- Large Markdown loading is 41.0% faster. Plain ASCII segments write directly
+  into styled lines.
+- 1000-book cold shelf scans are 55.4% faster (70.0 ms to 31.2 ms). Changed
+  books are read in parallel while cached books stay on the fast path, and
+  small EPUB spines are extracted sequentially.
+- Warm 1000-book shelf scans are 26.7% faster. Large reader scroll frames are
+  75.9% faster, and 500-book shelf search is 49.2% faster with 52.6% less
+  memory.
+- Cached shelf row and hint styles, ASCII/SGR line-width fast paths, and a
+  shared chapter word-count cache keep TUI frames cheap in large libraries
+  and long books.
+
 ## [0.3.0] - 2026-12-30
 
 ### Added
@@ -92,7 +108,8 @@ Colophon uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Linux and macOS builds for amd64 and arm64, with `.deb` and `.rpm` packages,
   checksums, an install script, an AUR PKGBUILD, and a Homebrew formula.
 
-[Unreleased]: https://github.com/aliefe04/colophon/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/aliefe04/colophon/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/aliefe04/colophon/releases/tag/v0.4.0
 [0.3.0]: https://github.com/aliefe04/colophon/releases/tag/v0.3.0
 [0.2.0]: https://github.com/aliefe04/colophon/releases/tag/v0.2.0
 [0.1.1]: https://github.com/aliefe04/colophon/releases/tag/v0.1.1
