@@ -212,14 +212,39 @@ func (m *readerModel) minutesLeftInChapter() int {
 		}
 	}
 	start = min(start, len(ch.Lines))
-	words := 0
-	for _, line := range ch.Lines[start:] {
-		words += countWords(line)
-	}
+	words := m.wordsFromLine(ch, start)
 	if words == 0 {
 		return 0
 	}
 	return max((words+219)/220, 1)
+}
+
+func (m *readerModel) wordsFromLine(ch *reader.Chapter, start int) int {
+	if m.wordCache != nil {
+		c := m.wordCache
+		c.mu.Lock()
+		if c.content != m.content || c.chapter != m.chapterIdx || len(c.suffix) != len(ch.Lines)+1 {
+			suffix := make([]int, len(ch.Lines)+1)
+			for i := len(ch.Lines) - 1; i >= 0; i-- {
+				suffix[i] = suffix[i+1] + countWords(ch.Lines[i])
+			}
+			c.content, c.chapter, c.suffix = m.content, m.chapterIdx, suffix
+		}
+		if start < 0 {
+			start = 0
+		}
+		if start > len(ch.Lines) {
+			start = len(ch.Lines)
+		}
+		words := c.suffix[start]
+		c.mu.Unlock()
+		return words
+	}
+	words := 0
+	for _, line := range ch.Lines[start:] {
+		words += countWords(line)
+	}
+	return words
 }
 
 // countWords counts whitespace-separated fields without allocating a slice.
@@ -471,6 +496,7 @@ func (m readerModel) onReload(msg cloudReloadMsg) (tea.Model, tea.Cmd) {
 	m.offer = nil
 	m.note = nil
 	m.content = msg.content
+	m.wordCache = &wordCountCache{chapter: -1}
 	approx := msg.bm.Err != nil
 	if approx {
 		m.chapterIdx, m.lineOffset = m.content.LocateFraction(msg.cloud.percent)

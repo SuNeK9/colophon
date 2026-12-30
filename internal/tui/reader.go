@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -86,12 +87,20 @@ type readerModel struct {
 	kosyncTried                              bool
 	localSavedAt                             time.Time
 	kosyncLastPct                            int
+	wordCache                                *wordCountCache
+}
+
+type wordCountCache struct {
+	mu      sync.Mutex
+	content *reader.BookContent
+	chapter int
+	suffix  []int
 }
 
 var readerSessions atomic.Uint64
 
 func newReaderModel(content *reader.BookContent, bookHash, bookTitle string, pos *reader.Position, width, height int) readerModel {
-	m := readerModel{content: content, bookHash: bookHash, bookTitle: cleanBookText(bookTitle), pageMode: true, width: width, height: height, ready: width > 0 && height > 0, session: readerSessions.Add(1), cloudTimeout: defaultCloudTimeout, searchIndex: -1, kosyncLastPct: -1, cellW: defaultCellW, cellH: defaultCellH, photoCache: make(map[photoCacheKey]photoCacheEntry)}
+	m := readerModel{content: content, bookHash: bookHash, bookTitle: cleanBookText(bookTitle), pageMode: true, width: width, height: height, ready: width > 0 && height > 0, session: readerSessions.Add(1), cloudTimeout: defaultCloudTimeout, searchIndex: -1, kosyncLastPct: -1, cellW: defaultCellW, cellH: defaultCellH, photoCache: make(map[photoCacheKey]photoCacheEntry), wordCache: &wordCountCache{chapter: -1}}
 	m.prefs = config.DefaultPreferences()
 	if store, err := memory.Load(bookHash); err == nil && store != nil {
 		m.mem = store
