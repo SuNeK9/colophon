@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -212,12 +214,40 @@ func (m *readerModel) minutesLeftInChapter() int {
 	start = min(start, len(ch.Lines))
 	words := 0
 	for _, line := range ch.Lines[start:] {
-		words += len(strings.Fields(line))
+		words += countWords(line)
 	}
 	if words == 0 {
 		return 0
 	}
 	return max((words+219)/220, 1)
+}
+
+// countWords counts whitespace-separated fields without allocating a slice.
+func countWords(s string) int {
+	count := 0
+	inWord := false
+	for i := 0; i < len(s); {
+		c := s[i]
+		if c < utf8.RuneSelf {
+			i++
+			if c == ' ' || c == '\t' || c == '\n' || c == '\v' || c == '\f' || c == '\r' {
+				inWord = false
+			} else if !inWord {
+				count++
+				inWord = true
+			}
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		i += size
+		if unicode.IsSpace(r) {
+			inWord = false
+		} else if !inWord {
+			count++
+			inWord = true
+		}
+	}
+	return count
 }
 
 // target returns the EPUB pointer and percentage for the current place. ok is
