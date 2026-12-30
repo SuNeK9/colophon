@@ -100,7 +100,46 @@ func fitLine(line string, width int) string {
 	if width <= 0 {
 		return ""
 	}
+	if cells := asciiANSIWidth(line); cells >= 0 {
+		if cells <= width {
+			return line
+		}
+		if !strings.ContainsRune(line, '\x1b') {
+			return line[:width]
+		}
+	}
 	return ansi.Truncate(line, width, "")
+}
+
+func asciiANSIWidth(s string) int {
+	cells := 0
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == '\x1b' {
+			if i+1 >= len(s) || s[i+1] != '[' {
+				return -1
+			}
+			i += 2
+			for ; i < len(s); i++ {
+				b := s[i]
+				if b >= 0x40 && b <= 0x7e {
+					break
+				}
+				if b < 0x20 || b > 0x7e {
+					return -1
+				}
+			}
+			if i >= len(s) {
+				return -1
+			}
+			continue
+		}
+		if c < 0x20 || c >= 0x7f {
+			return -1
+		}
+		cells++
+	}
+	return cells
 }
 
 // wrapText word-wraps plain text to width cells and returns its rows.
