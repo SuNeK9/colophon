@@ -15,8 +15,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/aliefe04/colophon/internal/config"
@@ -80,8 +82,9 @@ func Scan(dirs []string) ([]Entry, error) {
 	now := time.Now().UTC()
 	seen := make(map[string]bool)
 	var entries []Entry
+	var candidates []scanCandidate
 
-	process := func(path string, info os.FileInfo) {
+	collect := func(path string, info os.FileInfo) {
 		abs, err := filepath.Abs(path)
 		if err != nil {
 			return
@@ -99,7 +102,6 @@ func Scan(dirs []string) ([]Entry, error) {
 		}
 		seen[abs] = true
 		modTime := info.ModTime().UTC()
-
 		if old, ok := idx.Entries[abs]; ok && old.ID != "" && old.Size == size && old.ModTime.Equal(modTime) {
 			if old.Path != abs {
 				old.Path = abs
@@ -109,66 +111,7 @@ func Scan(dirs []string) ([]Entry, error) {
 			entries = append(entries, old)
 			return
 		}
-
-		content, data, err := reader.LoadFileBytes(abs)
-		if err != nil || content == nil {
-			if _, had := idx.Entries[abs]; had {
-				delete(idx.Entries, abs)
-				dirty = true
-			}
-			return
-		}
-		var id string
-		if data == nil {
-			id, err = hashFile(abs)
-		} else {
-			sum := sha256.Sum256(data)
-			id = hex.EncodeToString(sum[:])
-		}
-		if err != nil {
-			if _, had := idx.Entries[abs]; had {
-				delete(idx.Entries, abs)
-				dirty = true
-			}
-			return
-		}
-
-		title := content.Title
-		if title == "" {
-			title = filepath.Base(abs)
-		}
-		format := content.Format
-		if format == "" {
-			format = strings.TrimPrefix(strings.ToLower(filepath.Ext(abs)), ".")
-		}
-
-		coverPath := ""
-		if content.Cover != nil && len(content.Cover.Data) > 0 {
-			ext := imageExt(content.Cover.Data)
-			coverDir := filepath.Join(dataDir, "covers")
-			if err := os.MkdirAll(coverDir, 0o755); err == nil {
-				target := filepath.Join(coverDir, id+"."+ext)
-				if err := os.WriteFile(target, content.Cover.Data, 0o644); err == nil {
-					_ = os.Chmod(target, 0o644)
-					coverPath = target
-				}
-			}
-		}
-
-		entry := Entry{
-			ID:        id,
-			Path:      abs,
-			Title:     title,
-			Author:    content.Author,
-			Format:    format,
-			Size:      size,
-			ModTime:   modTime,
-			AddedAt:   now,
-			CoverPath: coverPath,
-		}
-		idx.Entries[abs] = entry
-		entries = append(entries, entry)
-		dirty = true
+		candidates = append(candidates, scanCandidate{abs: abs, size: size, modTime: modTime})
 	}
 
 	for _, root := range dirs {
@@ -207,7 +150,7 @@ func Scan(dirs []string) ([]Entry, error) {
 					// Skip symlinked directories to avoid loops and dangling links.
 					return nil
 				}
-				process(path, target)
+				collect(path, target)
 				return nil
 			}
 			if d.IsDir() {
@@ -217,9 +160,105 @@ func Scan(dirs []string) ([]Entry, error) {
 			if statErr != nil || !info.Mode().IsRegular() {
 				return nil
 			}
-			process(path, info)
+			collect(path, info)
 			return nil
 		})
+	}
+
+	results := make([]scanResult, len(candidates))
+	runJob := func(i int) {
+		c := candidates[i]
+		content, data, err := reader.LoadFileBytes(c.abs)
+		if err != nil || content == nil {
+			results[i] = scanResult{remove: true}
+			return
+		}
+		var id string
+		if data == nil {
+			id, err = hashFile(c.abs)
+		} else {
+			sum := sha256.Sum256(data)
+			id = hex.EncodeToString(sum[:])
+		}
+		if err != nil {
+			results[i] = scanResult{remove: true}
+			return
+		}
+		title := content.Title
+		if title == "" {
+			title = filepath.Base(c.abs)
+		}
+		format := content.Format
+		if format == "" {
+			format = strings.TrimPrefix(strings.ToLower(filepath.Ext(c.abs)), ".")
+		}
+		res := scanResult{entry: Entry{
+			ID:      id,
+			Path:    c.abs,
+			Title:   title,
+			Author:  content.Author,
+			Format:  format,
+			Size:    c.size,
+			ModTime: c.modTime,
+			AddedAt: now,
+		}}
+		if content.Cover != nil && len(content.Cover.Data) > 0 {
+			res.cover = content.Cover.Data
+			res.coverExt = imageExt(content.Cover.Data)
+		}
+		results[i] = res
+	}
+	workers := runtime.GOMAXPROCS(0)
+	if workers <= 1 || len(candidates) < 2 {
+		for i := range candidates {
+			runJob(i)
+		}
+	} else {
+		if workers > len(candidates) {
+			workers = len(candidates)
+		}
+		jobCh := make(chan int)
+		var wg sync.WaitGroup
+		wg.Add(workers)
+		for w := 0; w < workers; w++ {
+			go func() {
+				defer wg.Done()
+				for i := range jobCh {
+					runJob(i)
+				}
+			}()
+		}
+		for i := range candidates {
+			jobCh <- i
+		}
+		close(jobCh)
+		wg.Wait()
+	}
+	for i, c := range candidates {
+		res := results[i]
+		if res.remove {
+			if _, had := idx.Entries[c.abs]; had {
+				delete(idx.Entries, c.abs)
+				dirty = true
+			}
+			continue
+		}
+		entry := res.entry
+		coverPath := ""
+		if len(res.cover) > 0 {
+			coverDir := filepath.Join(dataDir, "covers")
+			if err := os.MkdirAll(coverDir, 0o755); err == nil {
+				target := filepath.Join(coverDir, entry.ID+"."+res.coverExt)
+				if err := os.WriteFile(target, res.cover, 0o644); err == nil {
+					_ = os.Chmod(target, 0o644)
+					coverPath = target
+				}
+			}
+		}
+		entry.CoverPath = coverPath
+		idx.Entries[c.abs] = entry
+		entries = append(entries, entry)
+		dirty = true
 	}
 
 	if dirty {
@@ -229,6 +268,19 @@ func Scan(dirs []string) ([]Entry, error) {
 	}
 	Sort(entries, "recent")
 	return entries, nil
+}
+
+type scanCandidate struct {
+	abs     string
+	size    int64
+	modTime time.Time
+}
+
+type scanResult struct {
+	entry    Entry
+	cover    []byte
+	coverExt string
+	remove   bool
 }
 
 // Sort orders entries in place. Supported keys are "recent", "title" and
