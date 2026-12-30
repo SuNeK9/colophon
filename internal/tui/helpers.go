@@ -173,10 +173,10 @@ type keyHint struct {
 func hintLine(width int, hints ...keyHint) string {
 	out := ""
 	for _, h := range hints {
-		part := keyStyle.Render(h.key) + " " + mutedStyle.Render(h.label)
+		part := keyRender.render(h.key) + " " + mutedRender.render(h.label)
 		next := part
 		if out != "" {
-			next = out + mutedStyle.Render(hintSeparator) + part
+			next = out + mutedRender.render(hintSeparator) + part
 		}
 		if lipgloss.Width(next) > width {
 			break
@@ -184,7 +184,7 @@ func hintLine(width int, hints ...keyHint) string {
 		out = next
 	}
 	if out == "" && len(hints) > 0 {
-		return fitLine(keyStyle.Render(hints[0].key), width)
+		return fitLine(keyRender.render(hints[0].key), width)
 	}
 	return out
 }

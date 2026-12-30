@@ -581,19 +581,19 @@ func (m shelfModel) countLabel() string {
 func (m shelfModel) filterRow(width int) string {
 	if m.addMode {
 		label := "Add folder: "
-		row := mutedStyle.Render(label) + m.addInput.View() + mutedStyle.Render("  enter add · esc cancel")
+		row := mutedRender.render(label) + m.addInput.View() + mutedRender.render("  enter add · esc cancel")
 		return fitLine(row, width)
 	}
 	const label = "Filter: "
 	switch {
 	case m.filterMode:
 		room := max(width-lipgloss.Width(label)-1, 0)
-		row := mutedStyle.Render(label) + textStyle.Render(fitTail(m.filter, room)) + accentStyle.Render("▏")
-		return fitLine(row+mutedStyle.Render("  enter keep · esc cancel"), width)
+		row := mutedRender.render(label) + textRender.render(fitTail(m.filter, room)) + accentRender.render("▏")
+		return fitLine(row+mutedRender.render("  enter keep · esc cancel"), width)
 	case m.filter != "":
 		room := max(width-lipgloss.Width(label), 0)
 		shown := fmt.Sprintf("  %d of %d shown", len(m.filtered), len(m.entries))
-		return fitLine(mutedStyle.Render(label)+textStyle.Render(fitTail(m.filter, room))+mutedStyle.Render(shown), width)
+		return fitLine(mutedRender.render(label)+textRender.render(fitTail(m.filter, room))+mutedRender.render(shown), width)
 	}
 	return ""
 }
@@ -691,13 +691,13 @@ func shelfEntryRows(e library.Entry, selected bool, width int, compact bool, pct
 		meta := truncate(joinNonEmpty(" · ", author, format, progress), max(width-4, 1))
 		if !selected {
 			return []string{
-				"  " + textStyle.Render(title),
-				mutedStyle.Render("    " + meta),
+				"  " + textRender.render(title),
+				mutedRender.render("    " + meta),
 			}
 		}
 		return []string{
-			selectedMark.Render("› ") + selectedStyle.Width(width-2).Render(title),
-			selectedMark.Render("  ") + selectedMeta.Width(width-2).Render("  "+meta),
+			selectedMarkRender.render("› ") + selectedStyle.Width(width-2).Render(title),
+			selectedMarkRender.render("  ") + selectedMeta.Width(width-2).Render("  "+meta),
 		}
 	}
 
@@ -712,17 +712,17 @@ func shelfEntryRows(e library.Entry, selected bool, width int, compact bool, pct
 
 	if !selected {
 		return []string{
-			"  " + coverGap + boldStyle.Render(title),
-			"  " + coverGap + mutedStyle.Render(meta),
-			"  " + coverGap + mutedStyle.Render(progress),
+			"  " + coverGap + boldRender.render(title),
+			"  " + coverGap + mutedRender.render(meta),
+			"  " + coverGap + mutedRender.render(progress),
 			"  " + coverGap,
 		}
 	}
 	return []string{
-		selectedMark.Render("› ") + selectedStyle.Width(inner).Render(coverGap+title),
-		selectedMark.Render("  ") + selectedMeta.Width(inner).Render(coverGap+meta),
-		selectedMark.Render("  ") + selectedMeta.Width(inner).Render(coverGap+progress),
-		selectedMark.Render("  ") + selectedMeta.Width(inner).Render(coverGap),
+		selectedMarkRender.render("› ") + selectedStyle.Width(inner).Render(coverGap+title),
+		selectedMarkRender.render("  ") + selectedMeta.Width(inner).Render(coverGap+meta),
+		selectedMarkRender.render("  ") + selectedMeta.Width(inner).Render(coverGap+progress),
+		selectedMarkRender.render("  ") + selectedMeta.Width(inner).Render(coverGap),
 	}
 }
 

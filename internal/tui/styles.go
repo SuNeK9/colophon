@@ -69,6 +69,13 @@ var (
 	readEpigraphCentered  cachedStyle
 	readPullQuoteCentered cachedStyle
 
+	textRender         cachedStyle
+	boldRender         cachedStyle
+	mutedRender        cachedStyle
+	keyRender          cachedStyle
+	accentRender       cachedStyle
+	selectedMarkRender cachedStyle
+
 	// Highlight overlays keyed by colour name. The palette is rebuilt by
 	// applyStyles so it follows the terminal background.
 	highlightColors map[string]color.Color
@@ -190,6 +197,13 @@ func applyStyles() {
 	selectedStyle = background(foreground(lipgloss.NewStyle().Bold(true), colorText), colorSelection)
 	selectedMeta = background(foreground(lipgloss.NewStyle(), colorMuted), colorSelection)
 	selectedMark = background(foreground(lipgloss.NewStyle().Bold(true), colorAccent), colorSelection)
+
+	textRender = newCachedStyle(textStyle)
+	boldRender = newCachedStyle(boldStyle)
+	mutedRender = newCachedStyle(mutedStyle)
+	keyRender = newCachedStyle(keyStyle)
+	accentRender = newCachedStyle(accentStyle)
+	selectedMarkRender = newCachedStyle(selectedMark)
 
 	readText = foreground(lipgloss.NewStyle(), colorReadText)
 	readDim = foreground(lipgloss.NewStyle(), colorReadDim)
