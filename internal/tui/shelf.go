@@ -271,7 +271,7 @@ func filterEntries(entries []library.Entry, query string) []library.Entry {
 		return entries
 	}
 	needle := strings.ToLower(query)
-	var out []library.Entry
+	out := make([]library.Entry, 0, len(entries))
 	for _, e := range entries {
 		if containsFold(e.Title, needle) || containsFold(e.Author, needle) {
 			out = append(out, e)
