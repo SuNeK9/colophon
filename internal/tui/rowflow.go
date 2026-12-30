@@ -108,10 +108,21 @@ func wrapSourceRowsBuf(s string, spec wrapSpec, clusters []graphemeCluster) ([]v
 		firstWidth = max(spec.firstWidth, 1)
 	}
 	clusters = clusters[:0]
-	g := uniseg.NewGraphemes(s)
-	for g.Next() {
-		a, b := g.Positions()
-		clusters = append(clusters, graphemeCluster{a, b, g.Width(), strings.TrimSpace(s[a:b]) == ""})
+	ascii := true
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			ascii = false
+			break
+		}
+		clusters = append(clusters, graphemeCluster{i, i + 1, 1, s[i] == ' '})
+	}
+	if !ascii {
+		clusters = clusters[:0]
+		g := uniseg.NewGraphemes(s)
+		for g.Next() {
+			a, b := g.Positions()
+			clusters = append(clusters, graphemeCluster{a, b, g.Width(), strings.TrimSpace(s[a:b]) == ""})
+		}
 	}
 	var rows []visualRow
 	rowWidth := firstWidth
