@@ -199,7 +199,7 @@ func extractSpineChapters(zr *zip.Reader, tasks []spineTask) []chapterExtraction
 		return results
 	}
 	workers := runtime.GOMAXPROCS(0)
-	if workers <= 1 || len(tasks) < 2 {
+	if workers <= 1 || len(tasks) < 8 {
 		for i := range tasks {
 			results[i].xc, results[i].err = extractChapterText(zr, tasks[i].contentPath, tasks[i].steps, tasks[i].item.step)
 		}
