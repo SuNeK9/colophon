@@ -110,16 +110,22 @@ func Scan(dirs []string) ([]Entry, error) {
 			return
 		}
 
-		id, err := hashFile(abs)
-		if err != nil {
+		content, data, err := reader.LoadFileBytes(abs)
+		if err != nil || content == nil {
 			if _, had := idx.Entries[abs]; had {
 				delete(idx.Entries, abs)
 				dirty = true
 			}
 			return
 		}
-		content, err := reader.LoadFile(abs)
-		if err != nil || content == nil {
+		var id string
+		if data == nil {
+			id, err = hashFile(abs)
+		} else {
+			sum := sha256.Sum256(data)
+			id = hex.EncodeToString(sum[:])
+		}
+		if err != nil {
 			if _, had := idx.Entries[abs]; had {
 				delete(idx.Entries, abs)
 				dirty = true
