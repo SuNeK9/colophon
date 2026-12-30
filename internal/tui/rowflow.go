@@ -3,6 +3,7 @@ package tui
 import (
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/aliefe04/colophon/internal/reader"
 	"github.com/charmbracelet/x/ansi"
@@ -47,6 +48,18 @@ type readerLayout struct {
 }
 
 func cleanBookText(s string) string {
+	if utf8.ValidString(s) {
+		clean := true
+		for _, r := range s {
+			if r == '\t' || r < 32 || r == 127 || (r >= 128 && r < 160) {
+				clean = false
+				break
+			}
+		}
+		if clean {
+			return s
+		}
+	}
 	return strings.Map(func(r rune) rune {
 		if r == '\t' {
 			return ' '
@@ -70,29 +83,35 @@ type wrapSpec struct {
 	hyphenate         bool
 }
 
+type graphemeCluster struct {
+	start, end, width int
+	blank             bool
+}
+
 // wrapSourceRows wraps like wrapSource. firstWidth narrows the first row and
 // firstIndent is recorded on it for a first-line indent. hyphenate splits an
 // overflowing word with a display hyphen when the row already holds at least
 // four cells. Source offsets stay exact in every case.
 func wrapSourceRows(s string, spec wrapSpec) []visualRow {
+	rows, _ := wrapSourceRowsBuf(s, spec, nil)
+	return rows
+}
+
+func wrapSourceRowsBuf(s string, spec wrapSpec, clusters []graphemeCluster) ([]visualRow, []graphemeCluster) {
 	s = strings.TrimSpace(cleanBookText(s))
 	if s == "" {
-		return []visualRow{{}}
+		return []visualRow{{}}, clusters[:0]
 	}
 	width := max(spec.width, 1)
 	firstWidth := width
 	if spec.firstWidth > 0 {
 		firstWidth = max(spec.firstWidth, 1)
 	}
-	type cluster struct {
-		start, end, width int
-		blank             bool
-	}
-	var clusters []cluster
+	clusters = clusters[:0]
 	g := uniseg.NewGraphemes(s)
 	for g.Next() {
 		a, b := g.Positions()
-		clusters = append(clusters, cluster{a, b, g.Width(), strings.TrimSpace(g.Str()) == ""})
+		clusters = append(clusters, graphemeCluster{a, b, g.Width(), strings.TrimSpace(s[a:b]) == ""})
 	}
 	var rows []visualRow
 	rowWidth := firstWidth
@@ -172,7 +191,7 @@ func wrapSourceRows(s string, spec wrapSpec) []visualRow {
 		appendRow(visualRow{text: text, offset: clusters[start].start})
 		start = cut
 	}
-	return rows
+	return rows, clusters
 }
 
 func buildReaderLayout(content *reader.BookContent, width int, options flowOptions) *readerLayout {
@@ -188,6 +207,7 @@ func buildReaderLayout(content *reader.BookContent, width int, options flowOptio
 			matches[key] = append(matches[key], reader.Span{Start: match.Start, End: match.End})
 		}
 	}
+	var clusterBuf []graphemeCluster
 	for ci, ch := range content.Chapters {
 		for index := range ch.Images {
 			l.addresses = append(l.addresses, imageAddress{ci, index})
@@ -231,12 +251,13 @@ func buildReaderLayout(content *reader.BookContent, width int, options flowOptio
 			}
 			lineSpans := ch.SpansAt(li)
 			lineMatches := matches[lineKey{ci, li}]
-			wrapped := wrapSourceRows(text, wrapSpec{
+			var wrapped []visualRow
+			wrapped, clusterBuf = wrapSourceRowsBuf(text, wrapSpec{
 				width:       lineWidth,
 				firstWidth:  firstWidth,
 				firstIndent: indent,
 				hyphenate:   options.hyphenation && kind == reader.LineBody,
-			})
+			}, clusterBuf)
 			for wi, row := range wrapped {
 				row.chapter, row.line, row.kind = ci, ch.TitleHeight()+li, kind
 				row.spans = rowSpans(lineSpans, row.offset, len(row.text))
