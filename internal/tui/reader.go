@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -810,9 +811,11 @@ func (m readerModel) renderRow(index, column int) string {
 	style := readText
 	text := r.text
 	indent := ""
+	centered := false
 	switch {
 	case r.title:
 		style = readChapter.Align(lipgloss.Center)
+		centered = true
 		if r.line == 1 {
 			style = readDim.Align(lipgloss.Center)
 		}
@@ -823,12 +826,16 @@ func (m readerModel) renderRow(index, column int) string {
 		indent = "  "
 	case r.kind == reader.LineAttribution:
 		style = readCite.Align(lipgloss.Center)
+		centered = true
 	case r.kind == reader.LineCaption:
 		style = readCaption.Align(lipgloss.Center)
+		centered = true
 	case r.kind == reader.LineEpigraph:
 		style = readEpigraph.Align(lipgloss.Center)
+		centered = true
 	case r.kind == reader.LinePullQuote:
 		style = readPullQuote.Align(lipgloss.Center)
+		centered = true
 	}
 	if r.indent > 0 {
 		indent = strings.Repeat(" ", r.indent) + indent
@@ -840,7 +847,32 @@ func (m readerModel) renderRow(index, column int) string {
 	if !r.photo && (len(r.spans) > 0 || len(r.match) > 0 || len(marks) > 0) {
 		text = styledRunsMarked(text, r.spans, r.match, marks, style)
 	}
-	return style.Width(column).Render(indent + text)
+	raw := indent + text
+	if !strings.ContainsAny(raw, "\r\n") {
+		if width := rowWidth(raw); width <= column {
+			styled := style.Render(raw)
+			pad := column - width
+			if pad == 0 {
+				return styled
+			}
+			if centered {
+				left := pad / 2
+				return strings.Repeat(" ", left) + styled + strings.Repeat(" ", pad-left)
+			}
+			return styled + strings.Repeat(" ", pad)
+		}
+	}
+	return style.Width(column).Render(raw)
+}
+
+func rowWidth(s string) int {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= utf8.RuneSelf || c < 32 || c == 127 {
+			return lipgloss.Width(s)
+		}
+	}
+	return len(s)
 }
 
 func (m readerModel) helpView() string {
