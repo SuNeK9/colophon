@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/aliefe04/colophon/internal/config"
@@ -98,17 +99,47 @@ func emptyStore() *Store {
 
 // Load reads the stored memory for a book. A missing file returns an empty
 // store and no error.
+const memoryReadPoolMax = 1 << 20
+
+var memoryReadPool = sync.Pool{New: func() any { return new(bytes.Buffer) }}
+
 func Load(bookID string) (*Store, error) {
 	if err := validateBookID(bookID); err != nil {
 		return nil, err
 	}
 
-	data, err := os.ReadFile(pathFor(bookID))
+	f, err := os.Open(pathFor(bookID))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return emptyStore(), nil
 		}
 		return nil, fmt.Errorf("read memory: %w", err)
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("read memory: %w", err)
+	}
+	var data []byte
+	var release func()
+	if size := info.Size(); size > 0 && size <= memoryReadPoolMax {
+		buf := memoryReadPool.Get().(*bytes.Buffer)
+		buf.Reset()
+		buf.Grow(int(size))
+		if _, err := buf.ReadFrom(f); err != nil {
+			memoryReadPool.Put(buf)
+			return nil, fmt.Errorf("read memory: %w", err)
+		}
+		data = buf.Bytes()
+		release = func() { memoryReadPool.Put(buf) }
+	} else {
+		data, err = io.ReadAll(f)
+		if err != nil {
+			return nil, fmt.Errorf("read memory: %w", err)
+		}
+	}
+	if release != nil {
+		defer release()
 	}
 
 	store := emptyStore()
