@@ -3,6 +3,7 @@ package reader
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Match is one occurrence of a search query in a chapter line. Chapter is an
@@ -25,16 +26,67 @@ func FindMatches(content *BookContent, query string) []Match {
 	if len(needle) == 0 {
 		return nil
 	}
+	asciiNeedle := true
+	needleASCII := make([]byte, len(needle))
+	for i, r := range needle {
+		if r >= utf8.RuneSelf {
+			asciiNeedle = false
+			break
+		}
+		needleASCII[i] = byte(r)
+	}
 	var matches []Match
 	for ci := range content.Chapters {
 		ch := &content.Chapters[ci]
 		for li, line := range ch.Lines {
-			for _, span := range lineMatchSpans(line, needle) {
+			var spans [][2]int
+			if asciiNeedle && isASCII(line) {
+				spans = lineMatchSpansASCII(line, needleASCII)
+			} else {
+				spans = lineMatchSpans(line, needle)
+			}
+			for _, span := range spans {
 				matches = append(matches, Match{Chapter: ci, Line: li, Start: span[0], End: span[1]})
 			}
 		}
 	}
 	return matches
+}
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
+
+func lineMatchSpansASCII(line string, needle []byte) [][2]int {
+	if len(needle) == 0 || len(line) == 0 {
+		return nil
+	}
+	var spans [][2]int
+	for i := 0; i+len(needle) <= len(line); {
+		matched := true
+		for j, want := range needle {
+			c := line[i+j]
+			if c >= 'A' && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			if c != want {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			spans = append(spans, [2]int{i, i + len(needle)})
+			i += len(needle)
+			continue
+		}
+		i++
+	}
+	return spans
 }
 
 // lineMatchSpans finds the byte ranges of needle in one line. Each rune is
