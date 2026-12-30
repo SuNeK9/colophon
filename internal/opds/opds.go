@@ -109,26 +109,6 @@ func (c *Client) Fetch(ctx context.Context, target string) (*Feed, error) {
 	return feed, nil
 }
 
-type atomFeed struct {
-	Title   string      `xml:"title"`
-	Links   []atomLink  `xml:"link"`
-	Entries []atomEntry `xml:"entry"`
-}
-
-type atomEntry struct {
-	ID      string     `xml:"id"`
-	Title   string     `xml:"title"`
-	Author  atomAuthor `xml:"author"`
-	Summary string     `xml:"summary"`
-	Content string     `xml:"content"`
-	Updated string     `xml:"updated"`
-	Links   []atomLink `xml:"link"`
-}
-
-type atomAuthor struct {
-	Name string `xml:"name"`
-}
-
 type atomLink struct {
 	Rel   string `xml:"rel,attr"`
 	Href  string `xml:"href,attr"`
@@ -137,35 +117,180 @@ type atomLink struct {
 }
 
 func parseAtomFeed(body []byte, base *url.URL) (*Feed, error) {
-	var doc atomFeed
-	if err := xml.Unmarshal(body, &doc); err != nil {
+	dec := xml.NewDecoder(bytes.NewReader(body))
+	var root xml.StartElement
+	found := false
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		if start, ok := tok.(xml.StartElement); ok {
+			root = start
+			found = true
+			break
+		}
+	}
+	if !found {
+		return nil, io.EOF
+	}
+	feed := &Feed{}
+	if err := parseAtomRoot(dec, root, feed, base); err != nil {
 		return nil, err
 	}
-	feed := &Feed{Title: strings.TrimSpace(doc.Title)}
-	for _, l := range doc.Links {
-		feed.Links = append(feed.Links, convertAtomLink(l, base))
-	}
-	for _, e := range doc.Entries {
-		entry := Entry{
-			ID:      strings.TrimSpace(e.ID),
-			Title:   strings.TrimSpace(e.Title),
-			Author:  strings.TrimSpace(e.Author.Name),
-			Summary: strings.TrimSpace(e.Summary),
+	return feed, nil
+}
+
+func parseAtomRoot(dec *xml.Decoder, root xml.StartElement, feed *Feed, base *url.URL) error {
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return err
 		}
-		if entry.Summary == "" {
-			entry.Summary = strings.TrimSpace(e.Content)
-		}
-		if s := strings.TrimSpace(e.Updated); s != "" {
-			if t, err := time.Parse(time.RFC3339, s); err == nil {
-				entry.Updated = t
+		switch t := tok.(type) {
+		case xml.StartElement:
+			switch t.Name.Local {
+			case "title":
+				text, err := readAtomText(dec)
+				if err != nil {
+					return err
+				}
+				feed.Title = strings.TrimSpace(text)
+			case "link":
+				feed.Links = append(feed.Links, convertAtomLinkStart(t, base))
+				if err := dec.Skip(); err != nil {
+					return err
+				}
+			case "entry":
+				entry, err := parseAtomEntry(dec, base)
+				if err != nil {
+					return err
+				}
+				feed.Entries = append(feed.Entries, entry)
+			default:
+				if err := dec.Skip(); err != nil {
+					return err
+				}
+			}
+		case xml.EndElement:
+			if t.Name == root.Name {
+				return nil
 			}
 		}
-		for _, l := range e.Links {
-			entry.Links = append(entry.Links, convertAtomLink(l, base))
-		}
-		feed.Entries = append(feed.Entries, entry)
 	}
-	return feed, nil
+}
+
+func parseAtomEntry(dec *xml.Decoder, base *url.URL) (Entry, error) {
+	var id, title, author, summary, content, updated string
+	var links []Link
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return Entry{}, err
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			switch t.Name.Local {
+			case "id":
+				id, err = readAtomText(dec)
+			case "title":
+				title, err = readAtomText(dec)
+			case "author":
+				author, err = readAtomAuthor(dec)
+			case "summary":
+				summary, err = readAtomText(dec)
+			case "content":
+				content, err = readAtomText(dec)
+			case "updated":
+				updated, err = readAtomText(dec)
+			case "link":
+				links = append(links, convertAtomLinkStart(t, base))
+				err = dec.Skip()
+			default:
+				err = dec.Skip()
+			}
+			if err != nil {
+				return Entry{}, err
+			}
+		case xml.EndElement:
+			entry := Entry{
+				ID:      strings.TrimSpace(id),
+				Title:   strings.TrimSpace(title),
+				Author:  strings.TrimSpace(author),
+				Summary: strings.TrimSpace(summary),
+				Links:   links,
+			}
+			if entry.Summary == "" {
+				entry.Summary = strings.TrimSpace(content)
+			}
+			if s := strings.TrimSpace(updated); s != "" {
+				if parsed, err := time.Parse(time.RFC3339, s); err == nil {
+					entry.Updated = parsed
+				}
+			}
+			return entry, nil
+		}
+	}
+}
+
+func readAtomText(dec *xml.Decoder) (string, error) {
+	var b strings.Builder
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return "", err
+		}
+		switch t := tok.(type) {
+		case xml.CharData:
+			b.Write(t)
+		case xml.StartElement:
+			if err := dec.Skip(); err != nil {
+				return "", err
+			}
+		case xml.EndElement:
+			return b.String(), nil
+		}
+	}
+}
+
+func readAtomAuthor(dec *xml.Decoder) (string, error) {
+	var name string
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return "", err
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			if t.Name.Local == "name" {
+				name, err = readAtomText(dec)
+			} else {
+				err = dec.Skip()
+			}
+			if err != nil {
+				return "", err
+			}
+		case xml.EndElement:
+			return name, nil
+		}
+	}
+}
+
+func convertAtomLinkStart(start xml.StartElement, base *url.URL) Link {
+	var l atomLink
+	for _, attr := range start.Attr {
+		switch attr.Name.Local {
+		case "rel":
+			l.Rel = attr.Value
+		case "href":
+			l.Href = attr.Value
+		case "type":
+			l.Type = attr.Value
+		case "title":
+			l.Title = attr.Value
+		}
+	}
+	return convertAtomLink(l, base)
 }
 
 func convertAtomLink(l atomLink, base *url.URL) Link {
