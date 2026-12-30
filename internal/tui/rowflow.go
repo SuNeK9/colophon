@@ -258,8 +258,11 @@ func buildReaderLayout(content *reader.BookContent, width int, options flowOptio
 				visualRow{text: strings.Repeat("═", min(ansi.StringWidth(title)+4, width)), chapter: ci, line: 1, title: true},
 				visualRow{chapter: ci, line: 2, title: true})
 		}
+		hasImages := len(ch.Images) > 0
 		for li, text := range ch.Lines {
-			l.addImages(ch, ci, ch.TitleHeight()+li, false, 0)
+			if hasImages {
+				l.addImages(ch, ci, ch.TitleHeight()+li, false, 0)
+			}
 			kind := ch.KindAt(li)
 			// A quotation is indented, so it wraps narrower. Wrapping here,
 			// where the indent is known, keeps one terminal row per row.
@@ -307,7 +310,9 @@ func buildReaderLayout(content *reader.BookContent, width int, options flowOptio
 					l.rows = append(l.rows, visualRow{chapter: ci, line: row.line, offset: row.offset, part: part})
 				}
 			}
-			l.addImages(ch, ci, ch.TitleHeight()+li, true, len(strings.TrimSpace(cleanBookText(text))))
+			if hasImages {
+				l.addImages(ch, ci, ch.TitleHeight()+li, true, len(strings.TrimSpace(cleanBookText(text))))
+			}
 		}
 	}
 	return l
