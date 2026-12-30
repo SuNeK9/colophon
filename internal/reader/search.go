@@ -36,6 +36,7 @@ func FindMatches(content *BookContent, query string) []Match {
 		needleASCII[i] = byte(r)
 	}
 	var matches []Match
+	var fold foldScratch
 	for ci := range content.Chapters {
 		ch := &content.Chapters[ci]
 		for li, line := range ch.Lines {
@@ -43,9 +44,7 @@ func FindMatches(content *BookContent, query string) []Match {
 				matches = appendMatchesASCII(matches, ci, li, line, needleASCII)
 				continue
 			}
-			for _, span := range lineMatchSpans(line, needle) {
-				matches = append(matches, Match{Chapter: ci, Line: li, Start: span[0], End: span[1]})
-			}
+			matches = appendMatchesFold(matches, ci, li, line, needle, &fold)
 		}
 	}
 	return matches
@@ -86,20 +85,27 @@ func appendMatchesASCII(matches []Match, chapter, line int, s string, needle []b
 	return matches
 }
 
-// lineMatchSpans finds the byte ranges of needle in one line. Each rune is
-// folded on its own, so a fold never moves the byte offsets of the line.
-func lineMatchSpans(line string, needle []rune) [][2]int {
-	if len(needle) == 0 || len(line) == 0 {
-		return nil
+type foldScratch struct {
+	folded  []rune
+	offsets []int
+}
+
+// appendMatchesFold folds one line rune by rune into scratch buffers and appends
+// its non-overlapping matches. Each rune is folded on its own, so a fold never
+// moves the byte offsets of the line.
+func appendMatchesFold(matches []Match, chapter, line int, s string, needle []rune, scratch *foldScratch) []Match {
+	if len(needle) == 0 || len(s) == 0 {
+		return matches
 	}
-	folded := make([]rune, 0, len(line))
-	offsets := make([]int, 0, len(line)+1)
-	for i, r := range line {
-		offsets = append(offsets, i)
-		folded = append(folded, unicode.ToLower(r))
+	scratch.folded = scratch.folded[:0]
+	scratch.offsets = scratch.offsets[:0]
+	for i, r := range s {
+		scratch.offsets = append(scratch.offsets, i)
+		scratch.folded = append(scratch.folded, unicode.ToLower(r))
 	}
-	offsets = append(offsets, len(line))
-	var spans [][2]int
+	scratch.offsets = append(scratch.offsets, len(s))
+	folded := scratch.folded
+	offsets := scratch.offsets
 	for i := 0; i+len(needle) <= len(folded); {
 		matched := true
 		for j, want := range needle {
@@ -109,11 +115,11 @@ func lineMatchSpans(line string, needle []rune) [][2]int {
 			}
 		}
 		if matched {
-			spans = append(spans, [2]int{offsets[i], offsets[i+len(needle)]})
+			matches = append(matches, Match{Chapter: chapter, Line: line, Start: offsets[i], End: offsets[i+len(needle)]})
 			i += len(needle)
 			continue
 		}
 		i++
 	}
-	return spans
+	return matches
 }
