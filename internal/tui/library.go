@@ -289,8 +289,7 @@ func filterBooks(books []pbc.Book, query string) []pbc.Book {
 	needle := strings.ToLower(query)
 	var out []pbc.Book
 	for _, b := range books {
-		if strings.Contains(strings.ToLower(b.Title), needle) ||
-			strings.Contains(strings.ToLower(b.MetaData.Authors), needle) {
+		if containsFold(b.Title, needle) || containsFold(b.MetaData.Authors, needle) {
 			out = append(out, b)
 		}
 	}

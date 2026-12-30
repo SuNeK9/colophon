@@ -273,12 +273,49 @@ func filterEntries(entries []library.Entry, query string) []library.Entry {
 	needle := strings.ToLower(query)
 	var out []library.Entry
 	for _, e := range entries {
-		if strings.Contains(strings.ToLower(e.Title), needle) ||
-			strings.Contains(strings.ToLower(e.Author), needle) {
+		if containsFold(e.Title, needle) || containsFold(e.Author, needle) {
 			out = append(out, e)
 		}
 	}
 	return out
+}
+
+func containsFold(s, needle string) bool {
+	if isASCIIString(s) && isASCIIString(needle) {
+		return containsFoldASCII(s, needle)
+	}
+	return strings.Contains(strings.ToLower(s), needle)
+}
+
+func isASCIIString(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
+}
+
+func containsFoldASCII(s, needle string) bool {
+	if len(needle) == 0 {
+		return true
+	}
+	for i := 0; i+len(needle) <= len(s); i++ {
+		j := 0
+		for ; j < len(needle); j++ {
+			c := s[i+j]
+			if c >= 'A' && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			if c != needle[j] {
+				break
+			}
+		}
+		if j == len(needle) {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *shelfModel) applyFilter() {
