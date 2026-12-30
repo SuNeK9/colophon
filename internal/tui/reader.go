@@ -808,33 +808,33 @@ func (m readerModel) renderBase() string {
 // renderRow styles one visual row inside a column of the given width.
 func (m readerModel) renderRow(index, column int) string {
 	r := m.layout.rows[index]
-	style := readText
+	style := readTextRender
 	text := r.text
 	indent := ""
 	centered := false
 	switch {
 	case r.title:
-		style = readChapter.Align(lipgloss.Center)
+		style = readChapterCentered
 		centered = true
 		if r.line == 1 {
-			style = readDim.Align(lipgloss.Center)
+			style = readDimCentered
 		}
 	case r.kind == reader.LineHeading:
-		style = readHeading
+		style = readHeadingRender
 	case r.kind == reader.LineQuote:
-		style = readQuote
+		style = readQuoteRender
 		indent = "  "
 	case r.kind == reader.LineAttribution:
-		style = readCite.Align(lipgloss.Center)
+		style = readCiteCentered
 		centered = true
 	case r.kind == reader.LineCaption:
-		style = readCaption.Align(lipgloss.Center)
+		style = readCaptionCentered
 		centered = true
 	case r.kind == reader.LineEpigraph:
-		style = readEpigraph.Align(lipgloss.Center)
+		style = readEpigraphCentered
 		centered = true
 	case r.kind == reader.LinePullQuote:
-		style = readPullQuote.Align(lipgloss.Center)
+		style = readPullQuoteCentered
 		centered = true
 	}
 	if r.indent > 0 {
@@ -845,12 +845,12 @@ func (m readerModel) renderRow(index, column int) string {
 	}
 	marks := m.rowMarks(index, r)
 	if !r.photo && (len(r.spans) > 0 || len(r.match) > 0 || len(marks) > 0) {
-		text = styledRunsMarked(text, r.spans, r.match, marks, style)
+		text = styledRunsMarked(text, r.spans, r.match, marks, style.style)
 	}
 	raw := indent + text
 	if !strings.ContainsAny(raw, "\r\n") {
 		if width := rowWidth(raw); width <= column {
-			styled := style.Render(raw)
+			styled := style.render(raw)
 			pad := column - width
 			if pad == 0 {
 				return styled
@@ -862,7 +862,7 @@ func (m readerModel) renderRow(index, column int) string {
 			return styled + strings.Repeat(" ", pad)
 		}
 	}
-	return style.Width(column).Render(raw)
+	return style.style.Width(column).Render(raw)
 }
 
 func rowWidth(s string) int {

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"image/color"
+	"strings"
 
 	"charm.land/lipgloss/v2"
 )
@@ -56,11 +57,44 @@ var (
 	readEpigraph  lipgloss.Style
 	readPullQuote lipgloss.Style
 
+	readTextRender        cachedStyle
+	readChapterCentered   cachedStyle
+	readDimCentered       cachedStyle
+	readHeadingRender     cachedStyle
+	readQuoteRender       cachedStyle
+	readCiteCentered      cachedStyle
+	readCaptionCentered   cachedStyle
+	readEpigraphCentered  cachedStyle
+	readPullQuoteCentered cachedStyle
+
 	// Highlight overlays keyed by colour name. The palette is rebuilt by
 	// applyStyles so it follows the terminal background.
 	highlightColors map[string]color.Color
 	highlightStyles map[string]lipgloss.Style
 )
+
+// cachedStyle keeps a style's ANSI prefix and suffix so single-line rows
+// can be styled without rebuilding the SGR sequences on every render.
+type cachedStyle struct {
+	style          lipgloss.Style
+	prefix, suffix string
+	fast           bool
+}
+
+func newCachedStyle(style lipgloss.Style) cachedStyle {
+	out := style.Render("x")
+	if i := strings.IndexByte(out, 'x'); i >= 0 && !strings.ContainsAny(out, "\r\n") {
+		return cachedStyle{style: style, prefix: out[:i], suffix: out[i+1:], fast: true}
+	}
+	return cachedStyle{style: style}
+}
+
+func (s cachedStyle) render(raw string) string {
+	if s.fast && raw != "" && !strings.ContainsAny(raw, "\r\n\t\x1b") {
+		return s.prefix + raw + s.suffix
+	}
+	return s.style.Render(raw)
+}
 
 // foreground sets a style foreground only when the palette names a color.
 // The terminal theme leaves text uncolored so the terminal default shows.
@@ -110,6 +144,16 @@ func applyStyles() {
 	readCaption = foreground(lipgloss.NewStyle().Italic(true), colorReadDim)
 	readEpigraph = foreground(lipgloss.NewStyle().Italic(true), colorReadText)
 	readPullQuote = foreground(lipgloss.NewStyle().Bold(true), colorReadText)
+
+	readTextRender = newCachedStyle(readText)
+	readChapterCentered = newCachedStyle(readChapter.Align(lipgloss.Center))
+	readDimCentered = newCachedStyle(readDim.Align(lipgloss.Center))
+	readHeadingRender = newCachedStyle(readHeading)
+	readQuoteRender = newCachedStyle(readQuote)
+	readCiteCentered = newCachedStyle(readCite.Align(lipgloss.Center))
+	readCaptionCentered = newCachedStyle(readCaption.Align(lipgloss.Center))
+	readEpigraphCentered = newCachedStyle(readEpigraph.Align(lipgloss.Center))
+	readPullQuoteCentered = newCachedStyle(readPullQuote.Align(lipgloss.Center))
 
 	highlightColors = map[string]color.Color{
 		"yellow": adaptiveColor("#FBEFB5", "#5C4A18"),
