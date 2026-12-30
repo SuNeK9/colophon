@@ -849,7 +849,7 @@ func (m readerModel) renderRow(index, column int) string {
 	}
 	marks := m.rowMarks(index, r)
 	if !r.photo && (len(r.spans) > 0 || len(r.match) > 0 || len(marks) > 0) {
-		text = styledRunsMarked(text, r.spans, r.match, marks, style.style)
+		text = styledRunsMarked(text, r.spans, r.match, marks, style)
 	}
 	raw := indent + text
 	if !strings.ContainsAny(raw, "\r\n") {
@@ -1149,18 +1149,11 @@ func (m readerModel) searchRow(width int) string {
 	return fitLine(row, width)
 }
 
-// styledRuns renders one row with its inline styles and search matches on top
-// of base. Every run carries the base style, so the reset at the end of an
-// italic word never drops the colour of the text after it.
-func styledRuns(text string, spans, matches []reader.Span, base lipgloss.Style) string {
-	return styledRunsMarked(text, spans, matches, nil, base)
-}
-
 // styledRunsMarked renders one row with its inline styles, highlight or
 // selection backgrounds, and search matches on top of base. Every run carries
 // the base style, so the reset at the end of an italic word never drops the
 // colour of the text after it.
-func styledRunsMarked(text string, spans, matches []reader.Span, marks []rowMark, base lipgloss.Style) string {
+func styledRunsMarked(text string, spans, matches []reader.Span, marks []rowMark, base cachedStyle) string {
 	if len(spans) == 0 && len(matches) == 0 && len(marks) == 0 {
 		return text
 	}
@@ -1201,23 +1194,11 @@ func styledRunsMarked(text string, spans, matches []reader.Span, marks []rowMark
 				bg = mark.Bg
 			}
 		}
-		run := base
-		if italic {
-			run = run.Italic(true)
-		}
-		if bold {
-			run = run.Bold(true)
-		}
-		if under {
-			run = run.Underline(true)
-		}
 		if hit {
 			bg = colorSelection
 		}
-		if bg != nil {
-			run = run.Background(bg)
-		}
-		b.WriteString(run.Render(text[start:end]))
+		run := base.variant(italic, bold, under, bg)
+		b.WriteString(run.render(text[start:end]))
 	}
 	return b.String()
 }

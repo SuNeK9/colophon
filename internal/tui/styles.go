@@ -3,6 +3,8 @@ package tui
 import (
 	"image/color"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"charm.land/lipgloss/v2"
 )
@@ -79,14 +81,65 @@ type cachedStyle struct {
 	style          lipgloss.Style
 	prefix, suffix string
 	fast           bool
+	key            uint64
 }
 
+type styleVariantKey struct {
+	base   uint64
+	italic bool
+	bold   bool
+	under  bool
+	bg     color.Color
+}
+
+var (
+	styleSeq          atomic.Uint64
+	styleVariantMu    sync.Mutex
+	styleVariantCache map[styleVariantKey]cachedStyle
+)
+
 func newCachedStyle(style lipgloss.Style) cachedStyle {
-	out := style.Render("x")
-	if i := strings.IndexByte(out, 'x'); i >= 0 && !strings.ContainsAny(out, "\r\n") {
-		return cachedStyle{style: style, prefix: out[:i], suffix: out[i+1:], fast: true}
+	one := style.Render("x")
+	cached := cachedStyle{style: style, key: styleSeq.Add(1)}
+	if i := strings.IndexByte(one, 'x'); i >= 0 && !strings.ContainsAny(one, "\r\n") {
+		prefix, suffix := one[:i], one[i+1:]
+		if style.Render("xy") == prefix+"xy"+suffix {
+			cached.prefix, cached.suffix, cached.fast = prefix, suffix, true
+		}
 	}
-	return cachedStyle{style: style}
+	return cached
+}
+
+func (s cachedStyle) variant(italic, bold, under bool, bg color.Color) cachedStyle {
+	if !italic && !bold && !under && bg == nil {
+		return s
+	}
+	key := styleVariantKey{base: s.key, italic: italic, bold: bold, under: under, bg: bg}
+	styleVariantMu.Lock()
+	if v, ok := styleVariantCache[key]; ok {
+		styleVariantMu.Unlock()
+		return v
+	}
+	style := s.style
+	if italic {
+		style = style.Italic(true)
+	}
+	if bold {
+		style = style.Bold(true)
+	}
+	if under {
+		style = style.Underline(true)
+	}
+	if bg != nil {
+		style = style.Background(bg)
+	}
+	v := newCachedStyle(style)
+	if styleVariantCache == nil {
+		styleVariantCache = make(map[styleVariantKey]cachedStyle)
+	}
+	styleVariantCache[key] = v
+	styleVariantMu.Unlock()
+	return v
 }
 
 func (s cachedStyle) render(raw string) string {
@@ -118,6 +171,9 @@ func init() { applyStyles() }
 // applyStyles rebuilds every style from the current colours. applyTheme calls
 // it after changing the palette.
 func applyStyles() {
+	styleVariantMu.Lock()
+	styleVariantCache = nil
+	styleVariantMu.Unlock()
 	titleStyle = foreground(lipgloss.NewStyle().Bold(true), colorAccent)
 	textStyle = foreground(lipgloss.NewStyle(), colorText)
 	boldStyle = foreground(lipgloss.NewStyle().Bold(true), colorText)
