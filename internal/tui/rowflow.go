@@ -206,6 +206,14 @@ func wrapSourceRowsBuf(s string, spec wrapSpec, clusters []graphemeCluster, rows
 }
 
 func buildReaderLayout(content *reader.BookContent, width int, options flowOptions) *readerLayout {
+	var searchMatches []reader.Match
+	if options.search != "" {
+		searchMatches = reader.FindMatches(content, options.search)
+	}
+	return buildReaderLayoutWithMatches(content, width, options, searchMatches)
+}
+
+func buildReaderLayoutWithMatches(content *reader.BookContent, width int, options flowOptions, searchMatches []reader.Match) *readerLayout {
 	l := &readerLayout{content: content, width: max(width, 1), options: options}
 	if content == nil {
 		return l
@@ -227,7 +235,7 @@ func buildReaderLayout(content *reader.BookContent, width int, options flowOptio
 	type lineKey struct{ chapter, line int }
 	matches := map[lineKey][]reader.Span{}
 	if options.search != "" {
-		for _, match := range reader.FindMatches(content, options.search) {
+		for _, match := range searchMatches {
 			key := lineKey{match.Chapter, match.Line}
 			matches[key] = append(matches[key], reader.Span{Start: match.Start, End: match.End})
 		}

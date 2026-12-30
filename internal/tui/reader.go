@@ -206,7 +206,11 @@ func (m *readerModel) ensureLayout() {
 		pageRows:        pageRows,
 	}
 	if m.layout == nil || m.layout.content != m.content || m.layout.width != w || m.layout.options != options {
-		m.layout = buildReaderLayout(m.content, w, options)
+		if options.search != "" {
+			m.layout = buildReaderLayoutWithMatches(m.content, w, options, m.searchMatches)
+		} else {
+			m.layout = buildReaderLayout(m.content, w, options)
+		}
 	}
 }
 func (m *readerModel) rowIndex() int {
